@@ -10,46 +10,12 @@ import { cn } from '@/lib/utils'
 import { WordDiffLine } from './PrPanel'
 import { useShikiTokens, type Tok } from '@/components/CodeView'
 import { copyText } from '../../lib/clipboard'
-
-interface AggFile {
-  path: string
-  added: number
-  removed: number
-  firstPrevKey?: string
-  lastKey?: string
-  actionType?: string
-}
+import { type AggFile, aggregateFiles } from './timelineUtil'
 
 interface SessionChangesResponse {
   files: AggFile[]
   truncated: boolean
   error: string | null
-}
-
-function aggregateFiles(items: TimelineItem[], includeRead = false): AggFile[] {
-  const map = new Map<string, AggFile>()
-  for (const it of items) {
-    if (it.kind !== 'edit' && !(includeRead && it.kind === 'read')) continue
-    for (const f of it.fileUpdates || []) {
-      const cur = map.get(f.file_path)
-      if (!cur) {
-        map.set(f.file_path, {
-          path: f.file_path,
-          added: f.lines_added ?? 0,
-          removed: f.lines_removed ?? 0,
-          firstPrevKey: f.prev_contents_key ?? f.prevFileId,
-          lastKey: f.contents_key ?? f.fileId,
-          actionType: f.action_type,
-        })
-      } else {
-        cur.added += f.lines_added ?? 0
-        cur.removed += f.lines_removed ?? 0
-        cur.lastKey = f.contents_key || f.fileId || cur.lastKey
-        if (!cur.firstPrevKey) cur.firstPrevKey = f.prev_contents_key ?? f.prevFileId
-      }
-    }
-  }
-  return [...map.values()]
 }
 
 /** Initial diff visibility keeps changed lines plus nearby context, exposing hunk gaps. */

@@ -2,21 +2,23 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useTranslation } from 'react-i18next'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, FolderOpen, Laptop } from 'lucide-react'
-import { OExpand } from '../../components/officialIcons'
+import { ArrowLeft, ArrowDown, FolderOpen, Laptop } from 'lucide-react'
+import { OBulletList, OExpand } from '../../components/officialIcons'
+import { type TimelineItem } from '@/components/Timeline'
 import { adminFetch, type AdminSession } from '@/lib/api'
 import { type ViewerCaps } from '@/lib/viewer'
 import { PrStateIcon } from '@/components/PrCards'
 import { PanelComputerIcon, PanelHideTabsIcon } from '@/components/panelTabIcons'
-import { cn } from '@/lib/utils'
+import { cn, fmtTime } from '@/lib/utils'
 import { type MirrorTreeSession } from './treeCache'
 import { type SessionDetail } from './pageBits'
 import { SessionMenu } from './SessionMenu'
+import { indexPreview } from './attachments'
 
 /* Session header row — title, parent link, PR chip (with its fixed-position
  * portal menu), platform/cwd/work-time chips, the gear menu and the
  * show-panel button. Owns the PR-chip menu state cluster. */
-function HeaderBar({ isVisitor, sidebar, setPeek, setSidebar, detail, isDraft, current, caps, openPr, workSecs, id, isSub, isDevinSession, treeNode, folderOrder, userMsgCount, reloadDetail, loadTree, onControlMsg, effShowPanel, setShowPanel, panel, openTab }: {
+function HeaderBar({ isVisitor, sidebar, setPeek, setSidebar, detail, isDraft, current, caps, openPr, workSecs, id, isSub, isDevinSession, treeNode, folderOrder, userMsgCount, reloadDetail, loadTree, onControlMsg, effShowPanel, setShowPanel, panel, openTab, indexEntries, onJumpEntry, onScrollBottom }: {
   isVisitor: boolean
   sidebar: boolean
   setPeek: (v: boolean) => void
@@ -40,10 +42,16 @@ function HeaderBar({ isVisitor, sidebar, setPeek, setSidebar, detail, isDraft, c
   setShowPanel: (v: boolean | ((p: boolean) => boolean)) => void
   panel: string
   openTab: (k: 'computer') => void
+  indexEntries?: TimelineItem[]
+  onJumpEntry?: (eid: string) => void
+  onScrollBottom?: () => void
 }) {
   const { t } = useTranslation()
   const nav = useNavigate()
   const [prMenuOpen, setPrMenuOpen] = useState(false)
+  const [outlineOpen, setOutlineOpen] = useState(false)
+  const outlineBtnRef = useRef<HTMLButtonElement>(null)
+  const [outlinePos, setOutlinePos] = useState({ left: 8, top: 44 })
   const prChipRef = useRef<HTMLButtonElement>(null)
   const [prMenuPos, setPrMenuPos] = useState({ left: 5, top: 0, width: 320 })
   const headerPrs = detail?.session.pull_requests || []
@@ -198,14 +206,82 @@ function HeaderBar({ isVisitor, sidebar, setPeek, setSidebar, detail, isDraft, c
       {!isVisitor && detail?.session.cwd && (
         <span
           title={detail.session.cwd}
-          className="flex h-5 min-w-0 max-w-[260px] items-center gap-1 overflow-hidden truncate whitespace-nowrap rounded-[6px] px-1.5 font-mono text-[11px] leading-4 text-muted-foreground hover:bg-muted max-md:hidden"
+          className="flex h-5 min-w-0 max-w-[180px] shrink-0 items-center gap-1 overflow-hidden truncate whitespace-nowrap rounded-[6px] px-1.5 font-mono text-[11px] leading-4 text-muted-foreground hover:bg-muted max-md:hidden"
         >
           <FolderOpen size={11} className="shrink-0" />
-          <span className="min-w-0 truncate" style={{ direction: 'rtl', textAlign: 'left' }}>{detail.session.cwd}</span>
+          <span className="min-w-0 truncate">
+            {detail.session.cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || detail.session.cwd}
+          </span>
         </span>
       )}
       </div>
-      <div className="flex shrink-0 items-center gap-px pl-1">
+      <div className="flex shrink-0 items-center gap-0.5 pl-1">
+      {!isDraft && (indexEntries?.length ?? 0) > 0 && (
+        <>
+          <button
+            ref={outlineBtnRef}
+            type="button"
+            onClick={() => {
+              if (!outlineOpen && outlineBtnRef.current) {
+                const r = outlineBtnRef.current.getBoundingClientRect()
+                setOutlinePos({
+                  left: Math.max(8, Math.min(r.right - 296, window.innerWidth - 304)),
+                  top: Math.round(r.bottom + 4),
+                })
+              }
+              setOutlineOpen((v) => !v)
+            }}
+            aria-label={t('idx.outline', { defaultValue: 'Session outline' })}
+            title={t('idx.outline', { defaultValue: 'Session outline' })}
+            className={cn(
+              'flex size-7 cursor-pointer items-center justify-center rounded-[6px] text-muted-foreground transition-colors hover:bg-tint-secondary hover:text-foreground',
+              outlineOpen && 'bg-tint-secondary text-foreground',
+            )}
+          >
+            <OBulletList size={16} />
+          </button>
+          {outlineOpen && createPortal(
+            <>
+              <div className="fixed inset-0 z-50" onClick={() => setOutlineOpen(false)} />
+              <div
+                role="menu"
+                style={{ left: outlinePos.left, top: outlinePos.top }}
+                className="fixed z-[60] flex max-h-[60vh] w-[296px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-[10px] bg-card/95 p-1 text-[13px] shadow-lg ring-1 ring-border backdrop-blur-[8px]"
+              >
+                <div className="max-h-[50vh] overflow-y-auto">
+                  {(indexEntries ?? []).slice(-100).map((it) => (
+                    <button
+                      key={it.id}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => { setOutlineOpen(false); onJumpEntry?.(it.id) }}
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] leading-[18px] text-foreground hover:bg-tint-secondary"
+                    >
+                      <span className="min-w-0 flex-1 truncate">{indexPreview(it.body || it.title || '')}</span>
+                      <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{fmtTime(it.ts)}</span>
+                    </button>
+                  ))}
+                </div>
+                {onScrollBottom && (
+                  <>
+                    <div role="separator" className="mx-2 h-[9px] bg-border bg-clip-content py-1" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => { setOutlineOpen(false); onScrollBottom() }}
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] leading-[18px] text-muted-foreground hover:bg-tint-secondary hover:text-foreground"
+                    >
+                      <ArrowDown size={13} />
+                      <span>{t('tl.scrollToBottom', { defaultValue: 'Scroll to bottom' })}</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            </>,
+            document.body,
+          )}
+        </>
+      )}
       {!isVisitor && (
       <SessionMenu detail={detail} id={id} isSub={isSub} isDevinSession={isDevinSession} current={current} treeNode={treeNode} folderOrder={folderOrder} userMsgCount={userMsgCount} reloadDetail={reloadDetail} loadTree={loadTree} onControlMsg={onControlMsg} workSecs={workSecs} />
       )}
@@ -217,6 +293,7 @@ function HeaderBar({ isVisitor, sidebar, setPeek, setSidebar, detail, isDraft, c
           title={(effShowPanel && panel === 'computer') ? t('live.hideComputer') : t('live.openComputer')}
           className={cn(
             'flex size-7 cursor-pointer items-center justify-center rounded-[6px] transition-colors',
+            effShowPanel && 'md:hidden',
             effShowPanel && panel === 'computer'
               ? 'bg-tint-secondary text-foreground'
               : 'text-muted-foreground hover:bg-tint-secondary hover:text-foreground',
@@ -295,7 +372,7 @@ function TitleDropdown({ isDraft, title, parentId, parentTitle, kids, onNav }: {
     )
   }
   return (
-    <div className="relative min-w-0 flex-1">
+    <div className="relative min-w-0 shrink">
       <button
         ref={btnRef}
         type="button"

@@ -22,7 +22,7 @@ import { queueList, queueFlush, restoreQueues, bindQueueDeps, queuedSessions } f
 import { restoreSendErrors } from "./sendhealth.js";
 import { dispatchPrompt, releaseBusy, bindPromptDeps } from "./sessionprompt.js";
 import { openTurns, openTurnsLoad, openTurnsSave, type OpenTurn } from "./sessionturns.js";
-import {loadedOn, sessionHost, loadEpoch, loadInflight, markLoadedOn } from "./sessionplace.js";
+import {loadedOn, sessionHost, loadEpoch, loadInflight, ensureInflight, isSessionPinned, markLoadedOn } from "./sessionplace.js";
 import { inflight, adoptedTurns, lastActivity, isDraining } from "./sessionlive.js";
 import { pingSubagent } from "./sessionsub.js";
 import { sessionStatus } from "./sessionview.js";
@@ -217,8 +217,27 @@ export async function claimLockedHolder(ctx: ApiContext, id: string): Promise<Lo
 }
 
 /** Kick off / await a history replay. Safe to call from any endpoint; read
- * endpoints call this without awaiting so pages fill progressively. */
-export async function ensureLoaded(ctx: ApiContext, id: string): Promise<void> {
+ * endpoints call this without awaiting so pages fill progressively.
+ * Synchronously registers unpinned sessions in `ensureInflight` BEFORE the
+ * first `await hostFor(...)` so `/timeline` immediately reports loading
+ * instead of flashing an empty state during ACP resolution. */
+export function ensureLoaded(ctx: ApiContext, id: string): Promise<void> {
+  if (!isSessionPinned(id)) {
+    const cool = loadCooldown.get(id);
+    if (!cool || Date.now() - cool >= 60_000) {
+      const existing = ensureInflight.get(id);
+      if (existing) return existing;
+      const p = ensureLoadedBody(ctx, id).finally(() => {
+        if (ensureInflight.get(id) === p) ensureInflight.delete(id);
+      });
+      ensureInflight.set(id, p);
+      return p;
+    }
+  }
+  return ensureLoadedBody(ctx, id);
+}
+
+async function ensureLoadedBody(ctx: ApiContext, id: string): Promise<void> {
   const { acp, set, cwd } = await hostFor(ctx, id);
   if (set.has(id)) {
     // Devin-side "loaded" ≠ our memory has the history — a backend restart

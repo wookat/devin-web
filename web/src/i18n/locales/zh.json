@@ -747,6 +747,13 @@
     "thoughtFor": "思考了 {{dur}}",
     "thoughts": "思考",
     "ranCmd": "已运行命令",
+    "readShell": "读取终端输出",
+    "killShell": "终止终端",
+    "findFiles": "查找文件",
+    "searchFiles": "搜索文件",
+    "checkedSubagent": "查看了子代理",
+    "fetchedWeb": "抓取了网页",
+    "searchedWeb": "搜索了网页",
     "exitCode": "退出码 {{code}}",
     "status": "状态",
     "browsed": "已浏览",
@@ -1271,6 +1278,8 @@
     "st": {
       "working": "进行中",
       "blocked": "等待输入",
+      "sleeping": "已休眠",
+      "crashed": "已崩溃",
       "archived": "已归档",
       "unarchived": "未归档",
       "expired": "已失效"

@@ -747,6 +747,13 @@
     "thoughtFor": "Thought for {{dur}}",
     "thoughts": "Thoughts",
     "ranCmd": "Ran command",
+    "readShell": "Read shell",
+    "killShell": "Kill shell",
+    "findFiles": "Find files",
+    "searchFiles": "Search files",
+    "checkedSubagent": "Checked on subagent",
+    "fetchedWeb": "Fetched web page",
+    "searchedWeb": "Searched web",
     "exitCode": "Exit code {{code}}",
     "status": "Status",
     "browsed": "Browsed",
@@ -1269,8 +1276,10 @@
   },
   "sp": {
     "st": {
-      "working": "Active",
+      "working": "Working",
       "blocked": "Awaiting input",
+      "sleeping": "Sleeping",
+      "crashed": "Crashed",
       "archived": "Archived",
       "unarchived": "Unarchived",
       "expired": "Expired"

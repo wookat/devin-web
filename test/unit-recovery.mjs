@@ -115,3 +115,75 @@ test("metrics: inc accumulates, snapshot serializes", () => {
   const snap = metricsSnapshot();
   assert.equal(snap["test.counter"], 3);
 });
+
+// ---- ACP inferenceToolName parity & cold ensureInflight -----------------
+
+test("dwtimeline: maps ACP inferenceToolName (get_output, kill_shell, find_file_by_name, read_subagent)", async () => {
+  const { buildTimelineFrom } = await import(pathToFileURL(path.join(dist, "dwtimeline.js")).href);
+  const mk = (seq, id, toolName) => ({
+    seq,
+    ts: 1700000000000 + seq * 1000,
+    update: {
+      sessionUpdate: "tool_call",
+      toolCallId: id,
+      status: "completed",
+      _meta: { "cognition.ai/inferenceToolName": toolName },
+    },
+  });
+  const items = buildTimelineFrom([
+    mk(1, "tc-out", "get_output"),
+    mk(2, "tc-kill", "kill_shell"),
+    mk(3, "tc-find", "find_file_by_name"),
+    mk(4, "tc-sub", "read_subagent"),
+  ]);
+  const byId = new Map(items.map((it) => [it.id, it]));
+  assert.ok(byId.get("ttc-out")?.kind === "shell" || byId.get("ttc-out")?.kind === "shell_done");
+  assert.equal(byId.get("ttc-out")?.title, "Read shell");
+  assert.ok(byId.get("ttc-kill")?.kind === "shell" || byId.get("ttc-kill")?.kind === "shell_done");
+  assert.equal(byId.get("ttc-kill")?.title, "Kill shell");
+  assert.equal(byId.get("ttc-find")?.kind, "search");
+  assert.equal(byId.get("ttc-find")?.title, "Find files");
+  assert.equal(byId.get("ttc-sub")?.title, "Checked on subagent");
+});
+
+test("ensureLoaded: synchronously registers unpinned session in ensureInflight before async hostFor", async () => {
+  const { ensureInflight } = await import(pathToFileURL(path.join(dist, "sessionplace.js")).href);
+  const { ensureLoaded } = await import(pathToFileURL(path.join(dist, "sessionload.js")).href);
+  let releaseHost;
+  const hostGate = new Promise((r) => { releaseHost = r; });
+  const fakeAcp = {
+    exited: false,
+    busySessions: new Set(),
+    agent: { id: "devin" },
+    account: null,
+    loadSession: async () => ({}),
+  };
+  const fakeCtx = {
+    primaryCwd: process.cwd(),
+    sessionCwd: new Map(),
+    sessionSsh: new Map(),
+    store: {
+      dataDir: process.cwd(),
+      agentSession: () => undefined,
+      readJson: () => ({}),
+    },
+    sessionLog: {
+      get: () => [],
+      beginDedupReplay: () => {},
+      endDedupReplay: () => {},
+    },
+    manager: {
+      forSession: () => undefined,
+      get: async () => { await hostGate; return fakeAcp; },
+    },
+  };
+  const p = ensureLoaded(fakeCtx, "cold-sync-session");
+  // Must be registered BEFORE microtasks run!
+  assert.equal(ensureInflight.has("cold-sync-session"), true);
+  // Concurrent ensureLoaded deduplicates onto the exact same promise
+  assert.equal(ensureLoaded(fakeCtx, "cold-sync-session"), p);
+  releaseHost();
+  await p.catch(() => {});
+  assert.equal(ensureInflight.has("cold-sync-session"), false);
+});
+

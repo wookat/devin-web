@@ -1,11 +1,8 @@
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import ReactMarkdown from 'react-markdown'
 import rehypeRaw from 'rehype-raw'
-import rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
-import remarkMath from 'remark-math'
-import 'katex/dist/katex.min.css'
 import { Copy, Check, WrapText } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { LightboxImage } from './Lightbox'
@@ -13,6 +10,23 @@ import { mirrorHref } from '@/lib/mirrorLinks'
 import { delimitOfficialLinks } from '../../shared/officialLinks'
 import { MdTable, MdTbody, MdTd, MdTh, MdThead, MdTr } from './MdTable'
 import { copyText } from '../lib/clipboard'
+
+type MathPlugins = typeof import('./MathMarkdownPlugins')
+let cachedMath: MathPlugins | null = null
+let mathPromise: Promise<MathPlugins> | null = null
+
+function loadMathPlugins(): Promise<MathPlugins> {
+  if (cachedMath) return Promise.resolve(cachedMath)
+  if (!mathPromise) {
+    mathPromise = import('./MathMarkdownPlugins').then((m) => {
+      cachedMath = m
+      return m
+    })
+  }
+  return mathPromise
+}
+
+const MAY_HAVE_MATH_RE = /\$|\\\(|\\\[|\\begin\{/
 
 type Tok = { content: string; color?: string; darkColor?: string }
 
@@ -24,7 +38,7 @@ const LANG_ALIAS: Record<string, string> = {
 /** Official-style fenced code card (bundle-sampled 2026-08-31): elevated
  *  rounded-10 bordered card, mono 12/20, shiki github-light/dark tokens,
  *  hover toolbar (Wrap lines / Copy code) hanging off the top-right edge. */
-function CodeBlock({ code, lang }: { code: string; lang?: string }) {
+const CodeBlock = memo(function CodeBlock({ code, lang }: { code: string; lang?: string }) {
   const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
   const [wrap, setWrap] = useState(false)
@@ -104,7 +118,7 @@ function CodeBlock({ code, lang }: { code: string; lang?: string }) {
       </div>
     </div>
   )
-}
+})
 
 /** True for downloadable asset URLs hosted on Devin/S3 origins. Non-asset
  * official URLs (session pages etc.) are not proxyable and stay as-is. */
@@ -220,7 +234,10 @@ function FileRefChip({ path, range, onFileRef }: { path: string; range: FileRefR
   )
 }
 
-export default function Markdown({ text, rewriteUrl, onFileRef, variant }: {
+const BASE_REMARK = [remarkGfm]
+const BASE_REHYPE = [rehypeRaw]
+
+const Markdown = memo(function Markdown({ text, rewriteUrl, onFileRef, variant }: {
   text: string
   /** `thoughts`: official thought-body prose (13/18, secondary color, dense paragraph spacing). */
   variant?: 'thoughts'
@@ -229,48 +246,74 @@ export default function Markdown({ text, rewriteUrl, onFileRef, variant }: {
   /** Click handler for `<ref_file>` / `<ref_snippet>` chips (absent → chip is inert). */
   onFileRef?: (path: string, range: FileRefRange) => void
 }) {
-  const mapUrl = (url?: string) => (url && rewriteUrl && isUpstreamAsset(url) ? rewriteUrl(url) : url)
+  const processed = useMemo(() => refTagsToLinks(delimitOfficialLinks(stripControlMarkup(text))), [text])
+  const needsMath = useMemo(() => MAY_HAVE_MATH_RE.test(processed), [processed])
+  const [math, setMath] = useState<MathPlugins | null>(() => (needsMath ? cachedMath : null))
+
+  useEffect(() => {
+    if (!needsMath || math) return
+    let alive = true
+    void loadMathPlugins().then((m) => { if (alive) setMath(m) }).catch(() => null)
+    return () => { alive = false }
+  }, [needsMath, math])
+
+  const remarkPlugins = useMemo(
+    () => (needsMath && math ? [remarkGfm, math.remarkMath] : BASE_REMARK),
+    [needsMath, math],
+  )
+  const rehypePlugins = useMemo(
+    () => (needsMath && math ? [rehypeRaw, [math.rehypeKatex, { strict: 'ignore', throwOnError: false }] as [typeof math.rehypeKatex, Record<string, unknown>]] : BASE_REHYPE),
+    [needsMath, math],
+  )
+
+  const components = useMemo(() => {
+    const mapUrl = (url?: string) => (url && rewriteUrl && isUpstreamAsset(url) ? rewriteUrl(url) : url)
+    return {
+      pre: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+      code: ({ className, children, ...props }: React.ComponentPropsWithoutRef<'code'>) => {
+        const inline = !className && !String(children).includes('\n')
+        if (inline) return <code {...props}>{children}</code>
+        const lang = /language-([\w+-]+)/.exec(className || '')?.[1]
+        return <CodeBlock code={String(children ?? '')} lang={lang} />
+      },
+      table: MdTable,
+      thead: MdThead,
+      tbody: MdTbody,
+      tr: MdTr,
+      th: MdTh,
+      td: MdTd,
+      a: ({ href, children }: React.ComponentPropsWithoutRef<'a'>) => {
+        if (href?.startsWith('#file-ref:')) return <FileRefChip path={unb64(href.slice(10))} range={null} onFileRef={onFileRef} />
+        if (href?.startsWith('#snippet-ref:')) {
+          const dec = unb64(href.slice(13))
+          const colon = dec.lastIndexOf(':')
+          const [a, b] = dec.slice(colon + 1).split('-').map(Number)
+          return <FileRefChip path={dec.slice(0, colon)} range={Number.isFinite(a) && Number.isFinite(b) ? [a, b] : null} onFileRef={onFileRef} />
+        }
+        const m = mirrorHref(href)
+        if (m.kind === 'inert') return <span className="text-muted-foreground" title={m.title || undefined}>{children}</span>
+        if (m.kind === 'internal') return <Link to={m.to}>{children}</Link>
+        return <a href={mapUrl(m.href)} target="_blank" rel="noopener noreferrer">{children}</a>
+      },
+      img: ({ src, alt }: React.ComponentPropsWithoutRef<'img'>) => (
+        <LightboxImage src={mapUrl(typeof src === 'string' ? src : '') || ''} alt={alt || ''} className="my-2 block max-w-[400px] rounded-[10px] border border-border" />
+      ),
+    }
+  }, [rewriteUrl, onFileRef])
+
   return (
     <div className={variant === 'thoughts'
       ? 'prose-chat prose-thoughts min-w-0 select-text break-words text-[13px] leading-[18px] text-muted-foreground [overflow-wrap:anywhere]'
       : 'prose-chat text-[14px] leading-[20px] break-words [overflow-wrap:anywhere]'}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkMath]}
-        rehypePlugins={[rehypeRaw, [rehypeKatex, { strict: 'ignore', throwOnError: false }]]}
-        components={{
-          pre: ({ children }) => <>{children}</>,
-          code: ({ className, children, ...props }) => {
-            const inline = !className && !String(children).includes('\n')
-            if (inline) return <code {...props}>{children}</code>
-            const lang = /language-([\w+-]+)/.exec(className || '')?.[1]
-            return <CodeBlock code={String(children ?? '')} lang={lang} />
-          },
-          table: MdTable,
-          thead: MdThead,
-          tbody: MdTbody,
-          tr: MdTr,
-          th: MdTh,
-          td: MdTd,
-          a: ({ href, children }) => {
-            if (href?.startsWith('#file-ref:')) return <FileRefChip path={unb64(href.slice(10))} range={null} onFileRef={onFileRef} />
-            if (href?.startsWith('#snippet-ref:')) {
-              const dec = unb64(href.slice(13))
-              const colon = dec.lastIndexOf(':')
-              const [a, b] = dec.slice(colon + 1).split('-').map(Number)
-              return <FileRefChip path={dec.slice(0, colon)} range={Number.isFinite(a) && Number.isFinite(b) ? [a, b] : null} onFileRef={onFileRef} />
-            }
-            const m = mirrorHref(href)
-            if (m.kind === 'inert') return <span className="text-muted-foreground" title={m.title || undefined}>{children}</span>
-            if (m.kind === 'internal') return <Link to={m.to}>{children}</Link>
-            return <a href={mapUrl(m.href)} target="_blank" rel="noopener noreferrer">{children}</a>
-          },
-          img: ({ src, alt }) => (
-            <LightboxImage src={mapUrl(typeof src === 'string' ? src : '') || ''} alt={alt || ''} className="my-2 block max-w-[400px] rounded-[10px] border border-border" />
-          ),
-        }}
+        remarkPlugins={remarkPlugins}
+        rehypePlugins={rehypePlugins}
+        components={components}
       >
-        {refTagsToLinks(delimitOfficialLinks(stripControlMarkup(text)))}
+        {processed}
       </ReactMarkdown>
     </div>
   )
-}
+})
+
+export default Markdown

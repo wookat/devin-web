@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Loader2, Settings2, Copy, Check, Archive, ArchiveRestore, Plus, FileText, Circle, ArrowUp, Square, Expand, Code, UploadCloud, Folder as FolderIcon, Pencil, Lightbulb, Info, Image as ImageIcon, AlertTriangle, MessageSquare, Sparkles, TextQuote, CornerDownLeft } from 'lucide-react'
+import { UploadCloud } from 'lucide-react'
 import { adminFetch, adminFetchSwr, shareFetchSwr, type PublicMessage, type DashboardData } from '@/lib/api'
 import { adminViewer, visitorViewer, setViewer, sessionFetch, sessionFetchSwr, attachmentUrl, type Viewer, type SharePermission } from '@/lib/viewer'
 import { visibleInterval } from '@/lib/poll'
@@ -15,40 +15,32 @@ import { getTheme, setTheme, type Theme } from '@/lib/theme'
 import { type TimelineItem, workSeconds } from '@/components/Timeline'
 import { envSupersededMap } from '@/components/TimelineMerges'
 import { type ComposerEditorHandle } from '@/components/ComposerEditor'
-import DwMark, { DwWordmark } from '@/components/DwMark'
 import { PanelChangesIcon, PanelComputerIcon, PanelEditorIcon, PanelProgressIcon, PanelShellIcon } from '@/components/panelTabIcons'
 import { type QuoteAttachment } from '../../shared/quotes'
 import { cn } from '@/lib/utils'
 import { type MirrorTreeSession } from './mirror/treeCache'
 import { useSessionTreeData } from './mirror/useSessionTreeData'
-import { prefetchSession, visitorTabs, type SessionDetail, tlSnapshots, messagesFromItems, type LocalCfg, EFFORT_SUFFIX_RE, modeOfVersion, type ShareMeta, defaultTabs, CommandPalette, TimelineSkeleton } from './mirror/pageBits'
+import { prefetchSession, visitorTabs, type SessionDetail, tlSnapshots, messagesFromItems, defaultTabs, CommandPalette, TimelineSkeleton, type ShareMeta } from './mirror/pageBits'
 import { type PanelKey, PANELS, parseOfficialTab, serializeOfficialTab, useUrlParamSync } from './mirror/panelTabs'
 import { type TimelinePage, mergeItems, groupItems } from './mirror/timelineUtil'
 import { reduceStatus } from './mirror/statusReduce'
-import { type ComposerMetaT, type SuggestItem, AT_CATEGORIES } from './mirror/composerMeta'
+import { type ComposerMetaT } from './mirror/composerMeta'
 import { useDraftSession } from './mirror/useDraftSession'
 import { useSelectionQuote } from './mirror/useSelectionQuote'
+import { useLocalSessionConfig } from './mirror/useLocalSessionConfig'
+import { useComposerAutocomplete } from './mirror/useComposerAutocomplete'
+import { MirrorDraftHero, MirrorDraftBelow } from './mirror/MirrorDraftHome'
 import { type WfAgentEventState } from './mirror/AgentsPanel'
-import { SessionMenu } from './mirror/SessionMenu'
 import { requestWsOpen } from './mirror/WsShared'
 import { SessionIndex } from './mirror/SessionIndex'
 import { TimelineGroup, StatusTail } from './mirror/TimelineGroups'
 import { RevertDialog, type RevertPreview } from './mirror/RevertDialog'
-import { DraftExplorer } from './mirror/DraftExplorer'
 import { PanelContent } from './mirror/panelRender'
 import { SidebarRail } from './mirror/SidebarRail'
 import { ComposerFooter, type DraftQuote } from './mirror/ComposerFooter'
 import { HeaderBar } from './mirror/HeaderBar'
 import { TabStrip } from './mirror/TabStrip'
 import { FindInSession } from './mirror/FindInSession'
-
-let lastSeenLocalCfg: LocalCfg | null = null
-/** cfg cache per agent — switching the draft picker must show THAT
- *  agent's models/modes, not whatever the last session echoed. */
-const lastCfgByAgent = new Map<string, LocalCfg>()
-// Per-session cfg cache — session A's config must never warm-start session B
-// (module-level sharing was the "previous model / Ultra" flash on navigation).
-const lastSeenCfgBySid = new Map<string, LocalCfg>()
 
 
 
@@ -318,146 +310,20 @@ export default function AdminMirrorPage() {
   // queue ('queue', official default) or interrupt the live turn ('interrupt')?
   const [workSend] = useState<'queue' | 'interrupt'>(() =>
     (localStorage.getItem('dw-work-send') === 'interrupt' ? 'interrupt' : 'queue'))
-  const [modeOpen, setModeOpen] = useState(false)
-  const [sModeOpen, setSModeOpen] = useState(false)
-  const [selectedVersion, setSelectedVersion] = useState<string | null>(null)
-  const [optimisticVersion, setOptimisticVersion] = useState<string | null>(null)
-  // Local ACP config: real model/mode options exposed by `devin acp` (when set,
-  // the cloud version pill swaps to a local config menu).
-  // The cfg carries the session id it was loaded for: navigation swaps `id`
-  // one render before the fetch effect can swap the cfg, and painting the old
-  // session's mode/model labels in that window is exactly the stale-model
-  // ("Ultra") flash. Draft sessions use the carried-forward lastSeen cfg.
-  const [localCfgState, setLocalCfgState] = useState<{ cfg: LocalCfg | null; sid: string | null }>(
-    () => ({ cfg: isDraft ? lastSeenLocalCfg : null, sid: isDraft ? 'draft' : (id || null) })
-  )
-  const setLocalCfg = (cfgOrFn: LocalCfg | null | ((p: LocalCfg | null) => LocalCfg | null), sid?: string | null) => {
-    const cur = isDraft ? 'draft' : (id || null)
-    setLocalCfgState((prev) => {
-      const base = prev.sid === cur ? prev.cfg : null
-      return { cfg: typeof cfgOrFn === 'function' ? cfgOrFn(base) : cfgOrFn, sid: sid === undefined ? cur : sid }
-    })
-  }
-  const localCfg = localCfgState.sid === (isDraft ? 'draft' : (id || null)) ? localCfgState.cfg : null
-  // Live /config arrived for THIS session — distinguishes the real config from
-  // a warm-start cache, so the cloud "Ultra" fallback can't flash while the
-  // real config is still loading.
-  const [cfgFetched, setCfgFetched] = useState(false)
-  const [cfgTick, setCfgTick] = useState(0)
-  useEffect(() => {
-    let alive = true
-    if (isVisitor || !id) { setLocalCfg(null, id || null); setCfgFetched(false); return }
-    // Draft mode: show the carried-forward pick — the server applies lastConfig
-    // at creation, and draft picks are POSTed right after the session exists.
-    // cfgFetched only when the cache already carries a model group — otherwise
-    // hold "…" until composer-meta returns the real agent config (no "Ultra"
-    // flash on a model-less cached config).
-    if (isDraft) { const c = lastCfgByAgent.get(draftAgent) ?? null; setLocalCfg(c); setCfgFetched(c?.model != null); return }
-    // Warm-start ONLY from this session's own cached config — never from a
-    // different session the module-level cache happens to remember.
-    setLocalCfg(lastSeenCfgBySid.get(id) ?? null, id)
-    setCfgFetched(false)
-    // GET /config never starts a session/load server-side — it only waits for
-    // one already in flight. So this is free on a peeked session and picks up
-    // the real config once the timeline graduates (cfgTick bump).
-    sessionFetch<LocalCfg>('/config')
-      .then((c) => { if (alive) { lastSeenCfgBySid.set(id, c); lastSeenLocalCfg = c; setLocalCfg(c, id); setCfgFetched(true) } })
-      .catch(() => { if (alive) setCfgFetched(true) })
-    return () => { alive = false }
-  }, [id, isVisitor, cfgTick])
-  // Draft mode: pull agent-level cfg + dw.json lastConfig via composer-meta so
-  // the mode/model pills show real values before any session exists (official
-  // home shows the same pills on its new-session composer).
-  useEffect(() => {
-    if (!isDraft || isVisitor) return
-    const cachedCfg = lastCfgByAgent.get(draftAgent)
-    if (cachedCfg && (cachedCfg.model != null || (!!draftAgent && draftAgent !== 'devin'))) { setLocalCfg(cachedCfg); setCfgFetched(true); return }
-    void adminFetch<ComposerMetaT>(`/api/admin/composer-meta?agent=${draftAgent ?? ""}`)
-      .then((m) => {
-        setComposerMeta((prev) => prev ?? m)
-        if (!m.cfg) return
-        const cfg: LocalCfg = { ...m.cfg }
-        const lc = m.last_config ?? {}
-        if (lc.mode ?? lc._mode) cfg.mode = lc.mode ?? lc._mode ?? cfg.mode
-        if (Object.keys(lc).length) {
-          // last_config seeds preferences for the NEW draft — a value the
-          // current catalog no longer offers (e.g. a model from another
-          // account/plan) must not be applied: the pill would render the
-          // raw slug and session/new would reject the pick anyway.
-          cfg.options = (cfg.options ?? []).map((o) => {
-            const v = o.id ? lc[o.id] : undefined
-            if (v == null) return o
-            const leaves = (o.options ?? []).flatMap((x) => ((x as { options?: { value: string }[] }).options ?? [x]))
-            return leaves.some((l) => l.value === v) ? { ...o, currentValue: v } : o
-          })
-          if (cfg.model && lc[cfg.model.id]) {
-            const v = lc[cfg.model.id]
-            if (cfg.model.options.some((o) => o.value === v)) {
-              cfg.model = { ...cfg.model, current: v, currentName: cfg.model.options.find((o) => o.value === v)?.name ?? v }
-            }
-          }
-        }
-        lastSeenLocalCfg = cfg
-        if (cfg.model != null || (!!draftAgent && draftAgent !== 'devin')) {
-          lastCfgByAgent.set(draftAgent, cfg)
-        }
-        setLocalCfg(cfg)
-        setCfgFetched(true)
-      })
-      .catch(() => {})
-  }, [isDraft, isVisitor, draftAgent])
-  const chooseLocalOptions = (pairs: { configId: string; value: string }[]) => {
-    setModeOpen(false); setSModeOpen(false)
-    graduateTl.current?.() // config write is a real op — graduate first
-    // Optimistic: repaint the pills now; POSTs run in parallel and the
-    // refetch reconciles the authoritative values.
-    setLocalCfg((prev) => {
-      if (!prev) return prev
-      const options = (prev.options ?? []).map((o) => {
-        const hit = pairs.find((p) => p.configId === o.id)
-        return hit ? { ...o, currentValue: hit.value } : o
-      })
-      const modeHit = pairs.find((p) => p.configId === 'mode' || p.configId === '_mode')
-      const modelHit = prev.model ? pairs.find((p) => p.configId === prev.model!.id) : undefined
-      const model = prev.model && modelHit
-        ? { ...prev.model, current: modelHit.value, currentName: prev.model.options.find((o) => o.value === modelHit.value)?.name ?? modelHit.value }
-        : prev.model
-      const next = { ...prev, options, model, ...(modeHit ? { mode: modeHit.value } : {}) }
-      if (isDraft) { lastSeenLocalCfg = next; lastCfgByAgent.set(draftAgent, next) }
-      return next
-    })
-    if (isDraft) {
-      draftPicks.current = [...draftPicks.current.filter((p) => !pairs.some((q) => q.configId === p.configId)), ...pairs]
-      return
-    }
-    void Promise.all(pairs.map((p) => sessionFetch('/config', { method: 'POST', body: JSON.stringify(p) }).catch(() => null)))
-      .then(() => sessionFetch<LocalCfg>('/config'))
-      .then((c) => { lastSeenLocalCfg = c; if (id) lastSeenCfgBySid.set(id, c); setLocalCfg(c) })
-      .catch(() => {})
-  }
-  const chooseLocalOption = (configId: string, value: string) => chooseLocalOptions([{ configId, value }])
-  // Desktop-style capability data: `model` is the family column, `mode` its own
-  // pill, `thought_level`/`speed` live inside the per-model effort submenu.
-  const localGroups = localCfg?.options ?? []
-  const localModeGroup = localGroups.find((o) => o.id === 'mode' || o.id === '_mode' || o.category === 'mode')
-  const effortGroup = localGroups.find((o) => o.id === 'thought_level')
-  const speedGroup = localGroups.find((o) => o.id === 'speed' || o.category === 'model_config')
-  const extraGroups = localGroups.filter((o) => o !== localModeGroup && o !== effortGroup && o !== speedGroup && o.id !== 'model' && (o.options?.length ?? 0) > 0)
-  const localModeCurrent = localCfg?.mode ?? localModeGroup?.currentValue
-  const localModeOpt = localModeGroup?.options?.find((o) => o.value === localModeCurrent)
-  const effortCurName = effortGroup?.options?.find((o) => o.value === effortGroup.currentValue)?.name
-  const speedCurName = speedGroup?.options?.find((o) => o.value === speedGroup.currentValue)?.name
-  const modelPillLabel = localCfg?.model
-    ? (localCfg.model.currentName || 'Model')
-      + (EFFORT_SUFFIX_RE.test(localCfg.model.current) && effortCurName ? ` · ${effortCurName}` : '')
-      + (speedCurName && speedCurName !== 'Standard' ? ` · ${speedCurName}` : '')
-    : null
-  const currentVersion = detail?.session.current_devin_version ?? null
-  const pillVersion = selectedVersion ?? optimisticVersion ?? currentVersion ?? 'devin-ultra'
-  const mode = modeOfVersion(pillVersion)
-  useEffect(() => {
-    if (optimisticVersion && currentVersion === optimisticVersion) setOptimisticVersion(null)
-  }, [currentVersion, optimisticVersion])
+  const [composerMeta, setComposerMeta] = useState<ComposerMetaT | null>(null)
+  const {
+    modeOpen, setModeOpen,
+    sModeOpen, setSModeOpen,
+    selectedVersion, setSelectedVersion,
+    setOptimisticVersion,
+    localCfg, cfgFetched, setCfgTick,
+    chooseLocalOption, chooseLocalOptions,
+    localModeGroup, localModeOpt, localModeCurrent,
+    effortGroup, speedGroup, extraGroups,
+    modelPillLabel, currentVersion, pillVersion, mode,
+  } = useLocalSessionConfig({
+    id, isDraft, isVisitor, draftAgent, draftPicks, detail, graduateTl, setComposerMeta,
+  })
   const [theme, setThemeState] = useState<Theme>(getTheme)
   // Official session-index entries: user messages plus PR rows ("#N" with a PR icon) in timeline order.
   // Official builds this from a full-history skeleton (`historySkeleton` in the bundle); the mirror
@@ -566,40 +432,20 @@ export default function AdminMirrorPage() {
   const [showJump, setShowJump] = useState(false)
   const [dragOver, setDragOver] = useState(0)
   const [paletteOpen, setPaletteOpen] = useState(false)
-  const [queued, setQueued] = useState<{ id: string; text: string }[]>([])
-  const [editingQ, setEditingQ] = useState<string | null>(null)
-  const editingQRef = useRef<string | null>(null)
-  useEffect(() => { editingQRef.current = editingQ }, [editingQ])
-  // Queue is per-session server-side — drop the previous session's snapshot on
-  // id switch so its band never bleeds into the next session before the first
-  // timeline poll lands.
-  useEffect(() => { setQueued([]); setEditingQ(null) }, [id])
-  const [composerMeta, setComposerMeta] = useState<ComposerMetaT | null>(null)
-  // Official draft precheck (POST /api/devin-coach/precheck, debounced on composer
-  // changes with a stable per-mount draft_id); findings drive the coach hint row.
-  const draftIdRef = useRef<string>(
-    // randomUUID is secure-context only — absent on http://<lan-ip> access
-    // (not localhost/https) → render crash. Fallback just needs uniqueness
-    // for a per-mount draft id.
-    crypto.randomUUID?.() ?? `d-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`)
-
-  const [findings, setFindings] = useState<{ finding_type: string; explanation: string }[]>([])
-  const [scanState, setScanState] = useState<'idle' | 'busy' | 'sent' | 'error'>('idle')
-  /* Official coach_precheck_mode org setting (bundle-sampled): 'off' | 'warning_only'
-     (default) | 'warning_and_modal'. Only warning_and_modal opens the "Confirm to send
-     message" dialog: findings present >=400ms and the exact draft not previously
-     confirmed. Mirror reads the mode from localStorage (default warning_only). */
-  const coachMode = localStorage.getItem('dw-coach-precheck-mode') || 'warning_only'
-  const [confirmSendOpen, setConfirmSendOpen] = useState(false)
-  const findingsSinceRef = useRef<number | null>(null)
-  const confirmedDraftRef = useRef<string | null>(null)
-  const hasFindings = findings.length > 0
-  useEffect(() => { findingsSinceRef.current = hasFindings ? Date.now() : null }, [hasFindings])
-  const autoSendRef = useRef<string | null>(null)
-  const [autoSendTick, setAutoSendTick] = useState(0)
-  // applyAndSend confirm behavior: after the action mutates the draft (or other
-  // composer state), send it once the state has settled (official confirmWithAction
-  // semantics). The tick covers actions that leave the draft text unchanged.
+  const editorRef = useRef<ComposerEditorHandle>(null)
+  const composerWrapRef = useRef<HTMLDivElement | null>(null)
+  const {
+    queued, setQueued, editingQ, editingQRef,
+    queueOpReq, queueOp, queueEditStart, queueEditSubmit, queueReorder, queueSend,
+    coachMode, findings, setFindings, findingsSinceRef,
+    scanState, setScanState,
+    confirmSendOpen, setConfirmSendOpen, confirmedDraftRef,
+    autoSendRef, autoSendTick, setAutoSendTick,
+    sugIdx, setSugIdx, atCat, setAtCat,
+    trigger, suggestions, openMention, applySuggestion,
+  } = useComposerAutocomplete({
+    id, isDraft, isVisitor, draftCwd, input, setInput, mode, localCfg, editorRef, composerMeta, setComposerMeta,
+  })
   useEffect(() => {
     if (autoSendRef.current !== null && autoSendRef.current === input) {
       autoSendRef.current = null
@@ -607,241 +453,6 @@ export default function AdminMirrorPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [input, autoSendTick])
-  useEffect(() => {
-    if (!input.trim() || isVisitor) { setFindings([]); return }
-    const text = input
-    const t = window.setTimeout(() => {
-      void adminFetch<{ findings: { finding_type: string; explanation: string }[] }>('/api/admin/mirror/precheck', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          prompt: text,
-          draft_id: draftIdRef.current,
-          devin_mode: mode === 'SWE-1.7' ? 'swe' : mode.toLowerCase().startsWith('fusion') ? 'fusion' : mode.toLowerCase(),
-          session_id: id,
-        }),
-      }).then((r) => setFindings(r.findings || [])).catch(() => {})
-    }, 2500)
-    return () => window.clearTimeout(t)
-  }, [input, mode, id, isVisitor])
-  const [sugIdx, setSugIdx] = useState(0)
-  const [atCat, setAtCat] = useState<string | null>(null)
-  // Official Files mention listbox: one-shot org index fetch (indexed_paths_for_org_v2),
-  // filtered client-side like the official composer.
-  const [indexedPaths, setIndexedPaths] = useState<string[] | null>(null)
-  useEffect(() => setIndexedPaths(null), [id])
-  useEffect(() => {
-    if (atCat !== 'files' || indexedPaths || isVisitor) return
-    void adminFetch<{ paths: string[] }>(`/api/admin/mirror/indexed-paths?${isDraft ? `cwd=${encodeURIComponent(draftCwd || '')}` : `session=${encodeURIComponent(id)}`}`)
-      .then((r) => setIndexedPaths(r.paths || []))
-      .catch(() => setIndexedPaths([]))
-  }, [atCat, indexedPaths, isVisitor, isDraft, id, draftCwd])
-  // Draft cwd change → re-index for the new workspace.
-  useEffect(() => { if (isDraft) setIndexedPaths(null) }, [isDraft, draftCwd])
-  const editorRef = useRef<ComposerEditorHandle>(null)
-  const composerWrapRef = useRef<HTMLDivElement | null>(null)
-
-  // Composer trigger token at end of input: `/` = commands+skills, `@` =
-  // mention categories, `!` = playbooks (local — selecting expands the
-  // playbook's prompt into the input). `@` → Secrets lists the local
-  // store; the pill serializes to `@secrets:NAME` like the official app.
-  const trigger = useMemo(() => {
-    const m = /(^|\s)([/@!])([\w\u4e00-\u9fff./-]*)$/.exec(input)
-    return m ? { char: m[2] as '/' | '@' | '!', query: m[3].toLowerCase() } : null
-  }, [input])
-
-  useEffect(() => {
-    if (!trigger || trigger.char !== '@') setAtCat(null)
-  }, [trigger])
-
-  useEffect(() => {
-    if ((!trigger && !isDraft) || composerMeta || isVisitor) return
-    void adminFetch<ComposerMetaT>('/api/admin/composer-meta').then(setComposerMeta).catch(() => {})
-  }, [trigger, composerMeta, isVisitor, isDraft])
-
-  const suggestions = useMemo((): SuggestItem[] => {
-    if (!trigger || !composerMeta) return []
-    const q = trigger.query
-    if (trigger.char === '/') {
-      // Per-session commands win when the agent has advertised them (localCfg),
-      // else the org-level composer-meta list.
-      const src = (localCfg?.commands?.length
-        ? localCfg.commands.map((c) => ({ command: c.name, description: c.description ?? '', hint: c.input?.hint }))
-        : composerMeta.commands)
-      const cmds = src
-        .filter((c) => c.command !== 'btw' && c.command.toLowerCase().includes(q))
-        .map((c) => ({ key: `cmd-${c.command}`, title: `/${c.command}${c.hint ? ` ${c.hint}` : ''}`, sub: c.description, insert: `/${c.command} ` }))
-      // The agent's command list already includes skills — only append
-      // composer-meta skills it doesn't advertise (dedupe by name).
-      const cmdNames = new Set(src.map((c) => c.command))
-      const skills = composerMeta.skills
-        .filter((s) => !cmdNames.has(s.name) && (s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q)))
-        .slice(0, 8)
-        .map((s) => ({ key: `skill-${s.repo}-${s.name}`, title: s.name, sub: s.description, insert: `${s.name} ` }))
-      return [...cmds, ...skills]
-    }
-    if (trigger.char === '!') {
-      // `!macro` playbook shortcut — select expands the playbook's prompt
-      // into the composer (transparent, editable before send).
-      return (composerMeta.playbooks ?? [])
-        .filter((p) => !q || p.name.toLowerCase().includes(q) || (p.shortcut ?? '').toLowerCase().includes(q))
-        .slice(0, 12)
-        .map((p) => ({
-          key: `pb-${p.name}`,
-          title: p.shortcut ? `!${p.shortcut}` : p.name,
-          sub: p.name,
-          insert: p.prompt ? `${p.prompt} ` : `!${p.shortcut ?? p.name} `,
-        }))
-    }
-    if (trigger.char === '@') {
-      if (!atCat) {
-        return AT_CATEGORIES.map((c) => ({ ...c, title: t(c.title), sub: t(c.sub) }))
-          .filter((c) => c.title.toLowerCase().includes(q))
-          .map((c) => ({
-            key: `cat-${c.cat}`,
-            title: c.title,
-            sub: c.sub,
-            insert: '',
-            cat: c.cat,
-          }))
-      }
-      if (atCat === 'skills') {
-        return composerMeta.skills
-          .filter((s) => s.name.toLowerCase().includes(q))
-          .slice(0, 10)
-          .map((s) => ({ key: `skill-${s.repo}-${s.name}`, title: s.name, sub: s.description, insert: `${s.name} ` }))
-      }
-      if (atCat === 'files') {
-        if (!q) return []
-        return (indexedPaths || [])
-          .filter((p) => p.toLowerCase().includes(q))
-          .slice(0, 10)
-          .map((p) => {
-            const i = p.lastIndexOf('/')
-            return { key: `file-${p}`, title: i >= 0 ? p.slice(i + 1) : p, sub: i >= 0 ? p.slice(0, i) : '', insert: `${p} ` }
-          })
-      }
-      if (atCat === 'repos') {
-        return composerMeta.repos
-          .filter((r) => r.name.toLowerCase().includes(q))
-          .slice(0, 10)
-          // `org` carries the full local workspace path — that's the token
-          // the agent needs, not a cloud-style "org/name" fragment.
-          .map((r) => ({ key: `repo-${r.org}`, title: r.name, sub: r.org, insert: `${r.org} ` }))
-      }
-      if (atCat === 'sessions') {
-        return composerMeta.sessions
-          .filter((s) => s.title.toLowerCase().includes(q))
-          .slice(0, 10)
-          .map((s) => ({ key: `ses-${s.id}`, title: s.title, sub: s.snippet, insert: `${s.id} ` }))
-      }
-      if (atCat === 'secrets') {
-        // Official @secrets: picker — pill serializes to `@secrets:NAME` in
-        // the message text; dispatchPrompt binds NAME to the session and the
-        // agent gets the VALUE as a terminal env var (never in transcript).
-        return (composerMeta.secrets ?? [])
-          .filter((s) => s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q))
-          .slice(0, 12)
-          .map((s) => ({ key: `sec-${s.name}`, title: s.name, sub: s.description, insert: `@secrets:${s.name} ` }))
-      }
-    }
-    return []
-  }, [trigger, composerMeta, atCat, indexedPaths, localCfg, t])
-
-  useEffect(() => { setSugIdx(0) }, [input, atCat])
-
-  const openMention = useCallback((cat: string) => {
-    setAtCat(cat)
-    setInput((v) => (v && !/\s$/.test(v) ? `${v} @` : `${v}@`))
-    editorRef.current?.focus()
-    if (!composerMeta && !isVisitor) void adminFetch<ComposerMetaT>('/api/admin/composer-meta').then(setComposerMeta).catch(() => {})
-  }, [composerMeta, isVisitor])
-
-  const applySuggestion = useCallback((s: SuggestItem) => {
-    if (s.cat) {
-      setAtCat(s.cat)
-      setInput((v) => v.replace(/(^|\s)@[\w\u4e00-\u9fff./-]*$/, '$1@'))
-      return
-    }
-    // Secrets/repos/files/sessions render as official-style inline void pills
-    // (Slate-sampled DOM: leading icon + label, bg-tint 19px pill).
-    if (editorRef.current) {
-      const icon = s.key.startsWith('sec-') ? 'lock'
-        : s.key.startsWith('repo-') ? 'repo'
-          : s.key.startsWith('file-') ? 'file'
-            : s.key.startsWith('ses-') ? 'session'
-              : null
-      if (icon) {
-        // Official pill tooltips (sampled per type): repo = "<owner> (repo)",
-        // file = full path, session = snippet, secret = description.
-        const tooltip = icon === 'repo'
-          ? (s.sub ? `${s.sub} (repo)` : '(repo)')
-          : icon === 'file'
-            ? (s.sub ? `${s.sub}/${s.title}` : s.title)
-            : s.sub || s.title
-        editorRef.current.insertPill(s.insert.trimEnd(), s.title, icon, tooltip)
-        return
-      }
-    }
-    setInput((v) => v.replace(/(^|\s)([/!@$])[\w\u4e00-\u9fff./-]*$/, `$1${s.insert}`))
-  }, [])
-
-  const queueOpReq = useCallback(async (payload: { op: string; id?: string; ids?: string[]; held?: boolean; message?: string }) => {
-    if (isVisitor) return false
-    const r = await adminFetch<{ ok: boolean }>(`/api/admin/session/${id}/queue-op`, {
-      method: 'POST',
-      body: JSON.stringify(payload),
-      headers: { 'content-type': 'application/json' },
-    }).catch(() => null)
-    return r?.ok === true
-  }, [id, isVisitor])
-
-  const queueOp = useCallback(async (op: 'remove' | 'send_now', qid: string) => {
-    if (await queueOpReq({ op, id: qid })) setQueued((q) => q.filter((m) => m.id !== qid))
-  }, [queueOpReq])
-
-  const queueEditStart = useCallback(async (qid: string, text: string) => {
-    setEditingQ(qid)
-    setInput(text)
-    void queueOpReq({ op: 'hold', id: qid, held: true })
-  }, [queueOpReq])
-
-  const queueEditSubmit = useCallback(async (qid: string, text: string) => {
-    // official edit flow: edit (new content) -> send_now -> hold released
-    const ok = await queueOpReq({ op: 'edit', id: qid, message: text })
-    if (ok) {
-      await queueOpReq({ op: 'send_now', id: qid })
-      void queueOpReq({ op: 'hold', id: qid, held: false })
-      setQueued((q) => q.filter((m) => m.id !== qid))
-    }
-    setEditingQ(null)
-  }, [queueOpReq])
-
-  const queueReorder = useCallback(async (fromId: string, toId: string) => {
-    setQueued((q) => {
-      const from = q.findIndex((m) => m.id === fromId)
-      const to = q.findIndex((m) => m.id === toId)
-      if (from < 0 || to < 0 || from === to) return q
-      const next = [...q]
-      const [moved] = next.splice(from, 1)
-      next.splice(to, 0, moved)
-      void queueOpReq({ op: 'reorder', ids: next.map((m) => m.id) })
-      return next
-    })
-  }, [queueOpReq])
-
-  const queueSend = useCallback(async (text: string) => {
-    if (isVisitor) return
-    const r = await adminFetch<{ ok: boolean; id?: string }>(`/api/admin/session/${id}/queue`, {
-      method: 'POST',
-      body: JSON.stringify({ message: text }),
-      headers: { 'content-type': 'application/json' },
-    }).catch(() => null)
-    if (r?.ok && r.id) {
-      const qid = r.id
-      setQueued((q) => [...q, { id: qid, text }])
-    }
-  }, [id, isVisitor])
 
   useEffect(() => {
     if (isVisitor) return
@@ -1167,6 +778,15 @@ export default function AdminMirrorPage() {
       return sessionFetchSwr<TimelinePage>(`/timeline?limit=300${peek ? '&peek=1' : ''}${first ? '&boot=1' : fresh ? '&fresh=1' : ''}`)
         .then(({ data: r, stale }) => {
           if (!alive) return
+          // Cold / unhydrated CLI session: peek=1 only reads disk sessionlog.db
+          // without triggering ACP session/load. If peek came back completely
+          // empty, graduate immediately instead of leaving the transcript blank
+          // for 8 seconds!
+          if (peek && r.items.length === 0 && !r.error) {
+            if (graduateTimer != null) window.clearTimeout(graduateTimer)
+            graduateNow()
+            return
+          }
           // A stale boot copy paints instantly; pull the revalidated page right after.
           if (first && stale && followUp == null) followUp = window.setTimeout(() => { if (!alive) return; followUp = null; load() }, 800)
           // A generation change mid-window (peek gen-0 → live gen-N, or a
@@ -1206,7 +826,12 @@ export default function AdminMirrorPage() {
           } else setInterrupted(null)
           if (r.persona) setPersona(r.persona)
           setTlError(r.error)
-          setLoaded(true)
+          // Keep TimelineSkeleton up while initial ACP history hydration is
+          // actively streaming on an otherwise-empty window so we never flash a
+          // premature "Devin is awaiting instructions" state.
+          if (!(r.activity && r.items.length === 0 && !canRestore && !r.error)) {
+            setLoaded(true)
+          }
           failCount.current = 0
           setConnLost(false)
           // Generation of what the window now shows — deltas from another
@@ -1219,7 +844,8 @@ export default function AdminMirrorPage() {
           // History replay in progress: repoll quickly so the window fills as
           // soon as the real generation lands, instead of the 3s fallback.
           if (r.activity && resyncTimer == null) {
-            resyncTimer = window.setTimeout(() => { resyncTimer = null; if (alive) void load() }, 800)
+            const delay = r.items.length === 0 ? 400 : 800
+            resyncTimer = window.setTimeout(() => { resyncTimer = null; if (alive) void load() }, delay)
           }
         })
         .catch((e) => {
@@ -2529,19 +2155,12 @@ const groups = useMemo(() => groupItems(allItems, sessionWorking), [allItems, se
           setShowPanel={setShowPanel}
           panel={panel}
           openTab={openTab}
+          indexEntries={indexEntries}
+          onJumpEntry={(eid) => { void scrollToRow(eid, 'start') }}
+          onScrollBottom={scrollToBottom}
         />
 
-        {isDraft && loaded && (
-          // Desktop New-Space parity: centered column = watermark + tip card
-          // stacked directly on the composer (mt-auto/mb-auto halves the free
-          // space); controls + Recent projects sit below the composer.
-          <div className="home-hero-header mx-auto mt-auto flex w-full max-w-[700px] flex-col items-center gap-2.5 px-6 pb-4 text-center">
-            <DwWordmark height={22} className="text-foreground" />
-            <p className="text-[13px] leading-[18px] text-muted-foreground">
-              {t('menu.draftHint')}{draftFolder ? t('menu.draftHintFolder', { folder: draftFolder }) : ''}
-            </p>
-          </div>
-        )}
+        {isDraft && loaded && <MirrorDraftHero draftFolder={draftFolder} />}
         <div className={cn('@container/chat-pane relative flex min-h-0 flex-1 flex-col', isDraft && 'hidden')}>
         <FindInSession items={allItems} scrollRef={scrollRef} onJump={scrollToRow} />
         <div
@@ -2683,82 +2302,14 @@ const groups = useMemo(() => groupItems(allItems, sessionWorking), [allItems, se
         )}
 
         {isDraft && loaded && (
-          // Desktop New-Space lower segment: Local env · Choose folder ·
-          // Go-to-sessions row, then Recent projects + starter suggestions.
-          // mb-auto keeps the free space AFTER this block, not between it and
-          // the composer.
-          <div className="mx-auto mb-auto w-full max-w-[692px] px-6 pb-8">
-            {draftCwd && <DraftExplorer root={draftCwd} />}
-            <div className="mt-4">
-              <div className="mb-1.5 flex items-center justify-between">
-                <p className="text-[11px] font-medium text-muted-foreground">{t('draft.recentProjects')}</p>
-                <button onClick={() => nav('/admin/sessions')} className="cursor-pointer text-[12px] leading-[16px] text-muted-foreground hover:text-foreground">{t('draft.viewAll')}</button>
-              </div>
-              <div className="rounded-[10px] border border-border">
-                {recentCwds.length === 0 ? (
-                  <p className="px-3 py-2.5 text-[12px] leading-[16px] text-muted-foreground">{t('draft.noProjects')}</p>
-                ) : recentCwds.slice(0, 5).map((dir) => (
-                  <button
-                    key={dir}
-                    onClick={() => setDraftCwd(dir)}
-                    title={dir}
-                    className="flex w-full cursor-pointer items-center gap-2 border-b border-border px-3 py-2 text-left last:border-b-0 hover:bg-tint-secondary"
-                  >
-                    <FolderIcon size={13} className="shrink-0 text-muted-foreground" />
-                    <span className="min-w-0 truncate text-[12px] leading-[16px] text-foreground">{dir}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-            {composerMeta && (composerMeta.sessions.length > 0 || composerMeta.commands.length > 0 || composerMeta.skills.length > 0) && (
-              <div className="mt-4 flex w-full flex-col gap-3 text-left">
-                {composerMeta.sessions.length > 0 && (
-                  <div>
-                    <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">{t('draft.recent')}</p>
-                    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
-                      {composerMeta.sessions.slice(0, 3).map((s) => (
-                        <button
-                          key={s.id}
-                          onClick={() => nav(`/admin/${s.id}`)}
-                          className="flex min-w-0 cursor-pointer items-center gap-2 rounded-[8px] border border-border bg-card px-2.5 py-2 text-left hover:bg-tint-secondary"
-                        >
-                          <MessageSquare size={13} className="shrink-0 text-muted-foreground" />
-                          <span className="min-w-0 truncate text-[12px] leading-[16px] text-foreground">{s.title || s.id}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {(composerMeta.commands.length > 0 || composerMeta.skills.length > 0) && (
-                  <div>
-                    <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">{t('draft.try')}</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {composerMeta.commands.slice(0, 5).map((c) => (
-                        <button
-                          key={`c:${c.command}`}
-                          title={c.description}
-                          onClick={() => setInput(`/${c.command} `)}
-                          className="cursor-pointer rounded-full border border-border bg-card px-2.5 py-1 text-[12px] leading-[16px] text-foreground hover:bg-tint-secondary"
-                        >
-                          /{c.command}
-                        </button>
-                      ))}
-                      {composerMeta.skills.slice(0, 4).map((s) => (
-                        <button
-                          key={`s:${s.name}`}
-                          title={s.description ?? s.name}
-                          onClick={() => setInput((v) => (v ? `${v.replace(/\s+$/, '')} @${s.name} ` : `@${s.name} `))}
-                          className="cursor-pointer rounded-full border border-border bg-card px-2.5 py-1 text-[12px] leading-[16px] text-foreground hover:bg-tint-secondary"
-                        >
-                          @{s.name}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+          <MirrorDraftBelow
+            draftCwd={draftCwd}
+            setDraftCwd={setDraftCwd}
+            recentCwds={recentCwds}
+            composerMeta={composerMeta}
+            setInput={setInput}
+            nav={nav}
+          />
         )}
       </div>
 

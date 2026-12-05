@@ -17,7 +17,7 @@ import { ensureLoaded, acpForId, interruptedTurn, hostFor } from "../../sessionl
 import { sessionStatus, terminalText } from "../../sessionview.js";
 import { dispatchPrompt } from "../../sessionprompt.js";
 import { queueList, queueAdd, queueRemove, queueFlush } from "../../sessionqueue.js";
-import { loadInflight, markLoadedOn, sessionHost } from "../../sessionplace.js";
+import { loadInflight, ensureInflight, markLoadedOn, sessionHost } from "../../sessionplace.js";
 import { captureLoadResponse } from "../../sessioncfg.js";
 import { openTurns, openTurnsLoad, clearOpenTurns } from "../../sessionturns.js";
 import { titleFromLog } from "../session.js";
@@ -475,7 +475,7 @@ export async function handleSessionTimeline(ctx: ApiContext, req: IncomingMessag
     // graduates to a real fetch on dwell/interaction.
     const peek = url.searchParams.get("peek") === "1";
     if (!peek) void ensureLoaded(ctx, id);
-    const loading = !peek && loadInflight.has(id);
+    const loading = !peek && (loadInflight.has(id) || (ensureInflight.has(id) && !ctx.sessionLog.get(id).length));
     const { items: live, gen } = buildTimeline(ctx, id);
     // The session log is the single source of truth (hydration merges every
     // mirror by journaled seq). The snapshot's only role is a paint while

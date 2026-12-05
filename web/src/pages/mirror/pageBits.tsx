@@ -11,7 +11,7 @@ import { Select } from '@/components/ui'
 import { cn } from '@/lib/utils'
 import { type PanelKey } from './panelTabs'
 import { type Group } from './composerMeta'
-import { aggregateFiles } from './ChangesPanel'
+import { aggregateFiles } from './timelineUtil'
 import { splitAttachments } from './attachments'
 
 function CommandPalette({ sessions, onClose, onTheme, onToggleSidebar }: {

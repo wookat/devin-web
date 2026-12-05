@@ -24,6 +24,7 @@ export const loadedOn = new WeakMap<object, Set<string>>();
 export const sessionHost = new Map<string, DevinAcp>();
 export const loadEpoch = new Map<string, number>();
 export const loadInflight = new Map<string, { acp: DevinAcp; p: Promise<void> }>();
+export const ensureInflight = new Map<string, Promise<void>>();
 
 /** The acp holding the session's lock is still alive. */
 export function isSessionPinned(id: string): boolean {

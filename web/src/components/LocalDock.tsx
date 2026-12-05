@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ChevronUp, Copy, ExternalLink, Plus, RefreshCw, Repeat, Trash2, X } from 'lucide-react'
+import { Copy, ExternalLink, Plus, RefreshCw, Repeat, Trash2, X } from 'lucide-react'
+import { OChevronDown, OChevronUp } from './officialIcons'
 import { adminFetch } from '@/lib/api'
 import { copyText } from '../lib/clipboard'
 
@@ -200,8 +201,9 @@ export default function LocalDock() {
   const curCooling = !!(curRow && cooldownLeft(curRow.cooldownUntil ?? curRow.limitedUntil))
   const coolingCount = rows.filter((a) => cooldownLeft(a.cooldownUntil ?? a.limitedUntil)).length
   const recovery = accounts?.nextRecoveryAt ? cooldownLeft(accounts.nextRecoveryAt) : null
-  const label = curRow?.info?.email ?? cur ?? t('dock.noAccount')
-  const initial = (curRow?.info?.userName || label || 'D').trim().charAt(0).toUpperCase() || 'D'
+  const fullLabel = curRow?.info?.email ?? cur ?? t('dock.noAccount')
+  const label = curRow?.info?.userName || (curRow?.info?.email ? curRow.info.email.split('@')[0] : null) || cur || t('dock.noAccount')
+  const initial = (label || 'D').trim().charAt(0).toUpperCase() || 'D'
 
   return (
     <div className="shrink-0 bg-background text-[12px] leading-[18px]">
@@ -415,23 +417,28 @@ export default function LocalDock() {
             setExpanded((v) => !v)
           }
         }}
-        className="group/dock mx-2 mb-1.5 flex h-[32px] cursor-pointer items-center gap-2 rounded-[6px] px-2 hover:bg-tint-secondary"
+        className="group/dock mx-2 mb-1.5 flex h-[32px] cursor-pointer items-center gap-1.5 rounded-[6px] px-2 hover:bg-tint-secondary"
       >
-        <span className="relative flex size-5 shrink-0 items-center justify-center rounded-[5px] bg-foreground/85 text-[10px] font-semibold text-background">
+        <span className="relative flex size-5 shrink-0 items-center justify-center rounded-[5px] bg-tint-secondary text-[11px] font-medium text-muted-foreground">
           {initial}
-          <span
-            className={`absolute -bottom-0.5 -right-0.5 size-1.5 rounded-full ring-1 ring-background ${curCooling ? 'bg-amber-500' : cur ? 'bg-emerald-500' : 'bg-muted-foreground'}`}
-            title={curCooling ? t('dock.curCooling') : cur ? t('dock.healthy') : t('dock.none')}
-          />
+          {curCooling && (
+            <span
+              className="absolute -bottom-0.5 -right-0.5 size-1.5 rounded-full bg-amber-500 ring-1 ring-background"
+              title={t('dock.curCooling')}
+            />
+          )}
         </span>
-        <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-foreground/90" title={label}>
+        <span className="truncate text-[13px] font-medium text-foreground/90" title={fullLabel}>
           {label}
-          {coolingCount > 0 && <span className="ml-1 text-[10px] font-normal text-amber-600">{coolingCount} {t('dock.coolingN')}</span>}
+        </span>
+        {coolingCount > 0 && <span className="shrink-0 text-[10px] font-normal text-amber-600">{coolingCount} {t('dock.coolingN')}</span>}
+        <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
+          {expanded ? <OChevronUp size={12} /> : <OChevronDown size={12} />}
         </span>
         {rows.length > 1 && (
           <button
             type="button"
-            className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover/dock:opacity-100 disabled:opacity-40"
+            className="ml-auto flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover/dock:opacity-100 disabled:opacity-40"
             disabled={busy}
             onClick={(e) => { e.stopPropagation(); void rotate() }}
             title={t('dock.rotateTip')}
@@ -440,9 +447,6 @@ export default function LocalDock() {
             <Repeat size={11} />
           </button>
         )}
-        <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
-          {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-        </span>
       </div>
     </div>
   )

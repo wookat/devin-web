@@ -154,10 +154,13 @@ const TermSession = forwardRef<TermSessionHandle, Props>(function TermSession({ 
       frame({ d: editor.shell === 'pipe' ? data.replace(/\r\n?/g, '\n') : data })
     }
     const dataSub = term.onData((d) => editor.feed(d))
+    const resizeSub = term.onResize(({ cols, rows }) => {
+      if (editor.shell === 'pty') frame({ cols, rows })
+    })
 
     const lifecycle = new TerminalLifecycle()
     const connect = () => {
-      ws = new WebSocket(`${proto}://${location.host}/ws/term?session=${encodeURIComponent(sid)}${run ? `&${run}` : ''}${adminKey() ? `&key=${encodeURIComponent(adminKey())}` : ''}`)
+      ws = new WebSocket(`${proto}://${location.host}/ws/term?session=${encodeURIComponent(sid)}&cols=${term.cols}&rows=${term.rows}${run ? `&${run}` : ''}${adminKey() ? `&key=${encodeURIComponent(adminKey())}` : ''}`)
       ws.onmessage = (ev) => {
         try {
           const m = JSON.parse(String(ev.data))
@@ -172,6 +175,7 @@ const TermSession = forwardRef<TermSessionHandle, Props>(function TermSession({ 
             setLive(true)
             if (editor.shell === 'pipe') term.write('\x1b[?2004h')
             editor.connection(true)
+            if (editor.shell === 'pty') frame({ cols: term.cols, rows: term.rows })
           }
           if (typeof m.d === 'string') editor.output(m.d)
           if (m.exit !== undefined) {
@@ -214,6 +218,7 @@ const TermSession = forwardRef<TermSessionHandle, Props>(function TermSession({ 
       unwatch()
       ro.disconnect()
       dataSub.dispose()
+      resizeSub.dispose()
       // Closing a CONNECTING socket logs a console warning and drops the
       // kill on the floor — defer to open so the spawned shell still dies.
       if (ws.readyState === WebSocket.CONNECTING) {

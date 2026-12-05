@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createPortal } from 'react-dom'
-import { ChevronsUpDown, CircleDot, Folder as FolderIcon, List, ListFilter, Plus, RotateCcw, Settings2 } from 'lucide-react'
-import { OArchive, OCheck, OChevronLeft, OChevronRight, ODots, OSearch } from '../../components/officialIcons'
+import { ChevronsUpDown, CircleDot, Folder as FolderIcon, List, ListFilter, Plus, RotateCcw } from 'lucide-react'
+import { OArchive, OCheck, OChevronLeft, OChevronRight, ODots, OSearch, OSlidersVer } from '../../components/officialIcons'
 import { adminFetch } from '@/lib/api'
 import { type MirrorTreeSession } from './treeCache'
 import { PROP_NAMES, type TreePrefs, DEFAULT_TREE_PREFS, RANGE_LABELS, filterCount, menuItemCls } from './treePrefs'
@@ -127,7 +127,7 @@ function TreeHeaderMenus({ prefs, onPrefs, tree, folderNames, folderAction, head
             onClick={(e) => openHeaderMenu(e, 'main')}
             className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-muted-foreground transition-colors hover:bg-tint-secondary hover:text-foreground"
           >
-            <Settings2 size={15} />
+            <OSlidersVer size={16} />
           </button>
           <button
             type="button"
@@ -149,7 +149,7 @@ function TreeHeaderMenus({ prefs, onPrefs, tree, folderNames, folderAction, head
             onClick={(e) => openHeaderMenu(e, 'main')}
             className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-tint-secondary hover:text-foreground"
           >
-            <Settings2 size={14} />
+            <OSlidersVer size={14} />
           </button>
           <button
             type="button"

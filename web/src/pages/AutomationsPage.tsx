@@ -201,7 +201,7 @@ export default function AutomationsPage() {
         onRefresh={() => void adminFetch<{ sessions: MirrorTreeSession[] }>('/api/admin/mirror/sessions').then((r) => setTree(r.sessions ?? [])).catch(() => {})}
       />
       <div className={cn('flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:border-y md:border-r md:border-black/[0.06] dark:md:border-white/[0.08]', sideOpen ? 'md:rounded-r-[8px]' : 'md:rounded-[8px] md:border-l')}>
-        <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border-secondary px-2 pr-[7px]">
+        <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border-secondary px-2 pr-[7px] md:hidden">
           {!sideOpen && (
             <button onClick={() => setSideOpen(true)} className="flex size-7 shrink-0 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-tint-secondary hover:text-foreground md:hidden" aria-label={t('sp.expandSb')} title={t('sp.expandSb')}>
               <OExpand size={16} />

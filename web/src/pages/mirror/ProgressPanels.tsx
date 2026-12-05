@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import i18n from '@/i18n'
 import { ArrowLeft, ChevronRight, ChevronLeft, Copy, RefreshCw, ArrowUp, Terminal, List, MessageSquare, Wrench, Pencil, FileCode2, Loader2 } from 'lucide-react'
@@ -10,8 +10,9 @@ import { TodoStatusIcon } from '@/components/StructuredCards'
 import Markdown from '@/components/Markdown'
 import { cn } from '@/lib/utils'
 import { useFullTerminal, headerClock, fmtDur, clock, AnsiText } from './timelineUtil'
-import { ChangesPanel } from './ChangesPanel'
 import { copyText } from '../../lib/clipboard'
+
+const LazyChangesPanel = lazy(() => import('./ChangesPanel').then((m) => ({ default: m.ChangesPanel })))
 
 type ProgressStep = { item: TimelineItem; id: string; tsMs: number }
 type ProgressMarker = { timestamp: number; isUserInput: boolean; isNavigable: boolean; eventId: string; message?: string }
@@ -316,7 +317,9 @@ function WorklogPanel({ id, items, mt, onGoLive, onWake, jumpTo, finished, canLi
             )}
           </div>
         ) : title.kind === 'edit' ? (
-          <ChangesPanel items={detailItems} embedded fileCardsOnly />
+          <Suspense fallback={<div className="p-4 text-[12px] text-muted-foreground">…</div>}>
+            <LazyChangesPanel items={detailItems} embedded fileCardsOnly />
+          </Suspense>
         ) : title.kind === 'read' ? (
           <ReadView item={title} />
         ) : title.kind === 'message' && title.role === 'user' ? (
@@ -353,14 +356,7 @@ function WorklogPanel({ id, items, mt, onGoLive, onWake, jumpTo, finished, canLi
           <button
             type="button"
             onClick={atEnd ? (canWake ? onWake : onGoLive) : goToEnd}
-            className={!atEnd
-              ? 'inline-flex items-center rounded-full border border-black/[0.08] bg-white px-[10px] py-0 text-[13px] leading-[18px] text-foreground hover:bg-accent dark:border-white/[0.08] dark:bg-[#1f1f1f]'
-              : canWake
-              ? 'inline-flex h-7 items-center rounded-full border border-black/[0.08] bg-white px-3 text-[13px] font-medium leading-[18px] text-foreground dark:border-white/[0.08] dark:bg-[#1f1f1f]'
-              : cn(
-                'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[13px] leading-[18px]',
-                'bg-accent hover:bg-accent/80',
-              )}
+            className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border border-black/[0.08] bg-elevated px-3 text-[13px] font-medium leading-[18px] text-foreground shadow-2xs transition-colors hover:bg-tint-secondary dark:border-white/[0.10]"
           >
             {atEnd ? (canWake ? t('pp.wakeLive') : t('pp.goLive')) : t('pp.goEnd')}
           </button>

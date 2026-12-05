@@ -498,40 +498,66 @@ export function shellLabel(cmd: string): string {
   return words.length > 3 ? `${words.slice(0, 3).join(' ').trimEnd()}...` : t
 }
 
+const TOOL_TITLE_I18N: Record<string, string> = {
+  'Read shell': 'tl.readShell',
+  'Reading shell': 'tl.readShell',
+  'get_output': 'tl.readShell',
+  'Kill shell': 'tl.killShell',
+  'Killing shell': 'tl.killShell',
+  'kill_shell': 'tl.killShell',
+  'Find files': 'tl.findFiles',
+  'find_file_by_name': 'tl.findFiles',
+  'Search files': 'tl.searchFiles',
+  'Checked on subagent': 'tl.checkedSubagent',
+  'read_subagent': 'tl.checkedSubagent',
+  'Fetched web page': 'tl.fetchedWeb',
+  'Searched web': 'tl.searchedWeb',
+}
+
+function localizeToolTitle(title?: string): string | undefined {
+  if (!title) return undefined
+  const key = TOOL_TITLE_I18N[title]
+  if (key) return i18n.t(key, { defaultValue: title })
+  return title
+}
+
 /** Row labels use the same wording as the official session page (sampled from app.devin.ai). */
 export function heading(item: TimelineItem): string {
+  const locTitle = localizeToolTitle(item.title)
   switch (item.kind) {
     case 'thought':
       return item.durationMs ? i18n.t('tl.thoughtFor', { dur: fmtThoughtDur(item.durationMs) }) : i18n.t('tl.thoughts')
     case 'shell':
-      return shellLabel(item.body ?? '') || item.title || i18n.t('tl.ranCmd')
+      return shellLabel(item.body ?? '') || locTitle || i18n.t('tl.ranCmd')
     case 'shell_done':
-      return shellLabel(item.body ?? '') || item.title || i18n.t('tl.exitCode', { code: item.exitCode ?? '?' })
+      return shellLabel(item.body ?? '') || locTitle || i18n.t('tl.exitCode', { code: item.exitCode ?? '?' })
     case 'message':
       return item.role === 'user' ? item.title || i18n.t('common.user') : 'Devin'
     case 'status':
-      return item.title || i18n.t('tl.status')
+      return locTitle || i18n.t('tl.status')
     case 'computer':
-      return item.actions?.length ? item.actions[0] : item.title && item.title !== 'browser' ? item.title : i18n.t('tl.browsed')
+      return item.actions?.length ? item.actions[0] : locTitle && item.title !== 'browser' ? locTitle : i18n.t('tl.browsed')
     case 'todo':
       return todoTitle(item)
     case 'secret_request':
       return `${item.secretRequest?.save ? i18n.t('scc.saveSecret') : i18n.t('scc.credsReq')}${item.secretRequest?.name || ''}`
     case 'activity':
-      return item.title || i18n.t('tl.activity')
+      return locTitle || i18n.t('tl.activity')
     case 'edit': {
       const rows = fileRows(item.fileUpdates || [])
       if (rows.length === 0) return i18n.t('tl.editedFiles')
       if (rows.length === 1) return rows[0].label
       return i18n.t('tl.editedN', { n: rows.length })
     }
-    case 'read':
+    case 'read': {
       // Official row: "Read <name>:<range>, <name>" (multi_edit_result with read-only opens).
-      return i18n.t('tl.read', { files: (item.fileUpdates || []).map(readLabel).join(', ') })
+      const files = (item.fileUpdates || []).map(readLabel).filter(Boolean).join(', ')
+      return files ? i18n.t('tl.read', { files }) : (locTitle || i18n.t('tl.read', { files: '' }).trim())
+    }
     case 'git':
       return item.title || 'Git'
     case 'search':
-      return item.title || i18n.t('tl.searched')
+      return locTitle || i18n.t('tl.searched')
     case 'question':
       return item.questions?.[0]?.question || i18n.t('ti.question')
     case 'answer':

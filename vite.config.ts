@@ -27,6 +27,7 @@ export default defineConfig({
           // only the grammars actually used ever download.
           if (/[\\/]@shikijs[\\/](langs|themes)[\\/]/.test(id)) return;
           if (id.includes("shiki") || id.includes("@shikijs") || id.includes("vscode-textmate") || id.includes("oniguruma")) return "shiki";
+          if (id.includes("katex")) return "katex";
           if (id.includes("@xterm")) return "xterm";
           if (id.includes("@dnd-kit")) return "dnd";
           if (id.includes("react-dom") || id.includes("react-router") || /node_modules[\\/]react[\\/]/.test(id) || id.includes("scheduler")) return "react";

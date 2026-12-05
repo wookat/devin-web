@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 import { type MirrorTreeSession } from './treeCache'
 import { visitorTabs, type SessionDetail } from './pageBits'
 import { type PanelKey, PANELS, ADD_TAB_ORDER } from './panelTabs'
-import { CtxMenu } from './WorkspacePanel'
+import { CtxMenu } from './WsShared'
 
 type FileTab = { href: string; name: string; raw?: boolean }
 type PrTab = { url: string; num: string; state: string; draft: boolean }

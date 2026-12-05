@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import i18n from '@/i18n'
 import { Link } from 'react-router-dom'
-import { Settings2, Globe, RotateCcw, RefreshCw, Rows3, Zap, Shield, GitPullRequest, BookOpen, Home, MoreHorizontal, Settings, Plus } from 'lucide-react'
-import { OBell, OCollapse, OSearch } from '../../components/officialIcons'
+import { OInbox } from '../../components/officialIcons'
+import { PanelAddTabIcon } from '@/components/panelTabIcons'
+import ServicesRail from '@/components/ServicesRail'
 import { adminFetch, type AdminSession } from '@/lib/api'
 import { subscribeWs } from '@/lib/ws'
 import { StatusDot } from '@/components/ui'
 import LocalDock from '@/components/LocalDock'
-import DwMark from '@/components/DwMark'
 import { cn } from '@/lib/utils'
 import { type MirrorTreeSession } from './treeCache'
 import { type TreePrefs, SessionTree } from './SessionTree'
@@ -47,7 +46,6 @@ function SidebarRail({ isVisitor, sidebar, peek, setSidebar, setPeek, isDraft, n
   id: string
 }) {
   const { t } = useTranslation()
-  const [moreMenu, setMoreMenu] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
   const [headerActionsEl, setHeaderActionsEl] = useState<HTMLDivElement | null>(null)
 
@@ -107,96 +105,16 @@ function SidebarRail({ isVisitor, sidebar, peek, setSidebar, setPeek, isDraft, n
 
   if (isVisitor) return null
 
-  const railBtn = 'flex size-9 cursor-pointer items-center justify-center rounded-[10px] text-muted-foreground transition-colors hover:bg-tint-secondary hover:text-foreground'
-  const menuRow = 'flex w-full cursor-pointer select-none items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] leading-[18px] text-foreground outline-none hover:bg-tint-secondary'
-
   const toggleSidebar = () => { setPeek(false); setSidebar((v) => !v) }
-  const toggleLabel = sidebar ? t('sp.collapseSb') : t('sp.expandSb', { defaultValue: 'Expand sidebar' })
 
   const railBody = (
-    <>
-      <button
-        type="button"
-        onClick={toggleSidebar}
-        aria-label={toggleLabel}
-        title={toggleLabel}
-        className="group/brand relative mb-1 flex size-9 cursor-pointer items-center justify-center rounded-[10px] text-foreground transition-colors hover:bg-tint-secondary"
-      >
-        <DwMark size={18} className={cn('transition-opacity duration-150', sidebar ? 'group-hover/brand:opacity-0' : 'opacity-0')} />
-        <OCollapse size={18} className={cn('absolute transition-opacity duration-150', sidebar ? 'text-muted-foreground opacity-0 group-hover/brand:opacity-100' : 'text-foreground opacity-100')} />
-      </button>
-
-      <Link
-        to="/admin/new"
-        title={t('sp.home', { defaultValue: 'Home' })}
-        aria-label={t('sp.home', { defaultValue: 'Home' })}
-        className="flex size-9 items-center justify-center rounded-[10px] bg-tint-primary text-foreground"
-      >
-        <Home size={18} />
-      </Link>
-      <Link to="/admin/sessions" title={t('menu.manageSessions')} aria-label={t('menu.manageSessions')} className={railBtn}>
-        <Rows3 size={16} />
-      </Link>
-      <button type="button" onClick={onOpenPalette} title={t('sp.searchTitle')} aria-label={t('common.search')} className={railBtn}>
-        <OSearch size={16} />
-      </button>
-      <Link to="/admin/review" title={t('rv.back')} aria-label={t('rv.back')} className={railBtn}>
-        <GitPullRequest size={16} />
-      </Link>
-      <div className="relative">
-        <button
-          type="button"
-          onClick={() => setMoreMenu((v) => !v)}
-          title={t('sp.more', { defaultValue: 'More' })}
-          aria-label={t('sp.more', { defaultValue: 'More' })}
-          className={cn(railBtn, moreMenu && 'bg-tint-secondary text-foreground')}
-        >
-          <MoreHorizontal size={16} />
-        </button>
-        {moreMenu && (
-          <>
-            <div className="fixed inset-0 z-30" onClick={() => setMoreMenu(false)} />
-            <div role="menu" className="fixed left-[52px] top-[172px] z-40 w-[216px] overflow-hidden rounded-[10px] bg-card/95 p-1 shadow-lg ring-1 ring-border backdrop-blur-[8px]">
-              <Link role="menuitem" to="/admin/automations" onClick={() => setMoreMenu(false)} className={menuRow}>
-                <Zap size={14} className="text-muted-foreground" /> {t('sp.automations')}
-              </Link>
-              <Link role="menuitem" to="/admin/security" onClick={() => setMoreMenu(false)} className={menuRow}>
-                <Shield size={14} className="text-muted-foreground" /> {t('sp.security')}
-              </Link>
-              <Link role="menuitem" to="/admin/wiki" onClick={() => setMoreMenu(false)} className={menuRow}>
-                <BookOpen size={14} className="text-muted-foreground" /> {t('sp.wiki')}
-              </Link>
-              <div role="separator" className="mx-2 h-[9px] bg-border bg-clip-content py-1" />
-              <Link role="menuitem" to="/settings" onClick={() => setMoreMenu(false)} className={menuRow}>
-                <Settings2 size={14} className="text-muted-foreground" /> {t('menu.preferences')}
-              </Link>
-              <div role="separator" className="mx-2 h-[9px] bg-border bg-clip-content py-1" />
-              <button role="menuitem" onClick={async () => { setMoreMenu(false); if (!confirm(t('menu.restartServiceConfirm'))) return; void adminFetch('/api/admin/audit', { method: 'POST', body: JSON.stringify({ action: 'restart-request' }) }).catch(() => null); await adminFetch('/api/admin/restart', { method: 'POST', body: JSON.stringify({}) }).catch(() => null); waitForRestart() }} className={menuRow}>
-                <RotateCcw size={14} className="text-muted-foreground" /> {t('menu.restartService')}
-              </button>
-              <button role="menuitem" onClick={async () => { setMoreMenu(false); if (!confirm(t('menu.redeployConfirm'))) return; void adminFetch('/api/admin/audit', { method: 'POST', body: JSON.stringify({ action: 'redeploy-request' }) }).catch(() => null); await adminFetch('/api/admin/redeploy', { method: 'POST', body: JSON.stringify({}) }).catch(() => null); waitForRestart() }} className={menuRow}>
-                <RefreshCw size={14} className="text-muted-foreground" /> {t('menu.redeploy')}
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-
-      <div className="flex-1" />
-
-      <button
-        type="button"
-        onClick={() => void i18n.changeLanguage(i18n.language.startsWith('zh') ? 'en' : 'zh')}
-        title={i18n.language.startsWith('zh') ? 'Switch to English' : '切换为中文'}
-        aria-label={t('menu.language')}
-        className={railBtn}
-      >
-        <Globe size={16} />
-      </button>
-      <Link to="/settings" title={t('sp.settings', { defaultValue: 'Settings' })} aria-label={t('sp.settings', { defaultValue: 'Settings' })} className={railBtn}>
-        <Settings size={16} />
-      </Link>
-    </>
+    <ServicesRail
+      active="home"
+      sidebarOpen={sidebar}
+      onToggleSidebar={toggleSidebar}
+      onSearch={onOpenPalette}
+      onWaitForRestart={waitForRestart}
+    />
   )
 
   return (
@@ -246,8 +164,8 @@ function SidebarRail({ isVisitor, sidebar, peek, setSidebar, setPeek, isDraft, n
                 aria-label={t('sp.notif')}
                 title={t('sp.notif')}
               >
-                <OBell size={15} />
-                {unreadCount > 0 && <span className="absolute right-1 top-1 size-1.5 rounded-full bg-red-500" />}
+                <OInbox size={16} />
+                {unreadCount > 0 && <span className="absolute right-1 top-1 size-1.5 rounded-full bg-red-500 ring-1 ring-background" />}
               </button>
               <div ref={setHeaderActionsEl} className="flex items-center gap-0.5" />
             </div>
@@ -300,7 +218,7 @@ function SidebarRail({ isVisitor, sidebar, peek, setSidebar, setPeek, isDraft, n
               isDraft && 'bg-tint-secondary text-foreground',
             )}
           >
-            <Plus size={15} className="shrink-0 text-muted-foreground" />
+            <PanelAddTabIcon size={15} className="shrink-0 text-muted-foreground" />
             <span className="min-w-0 flex-1 truncate">{t('menu.newSession')}</span>
           </Link>
 

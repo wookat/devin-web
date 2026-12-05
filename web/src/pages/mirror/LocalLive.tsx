@@ -156,23 +156,25 @@ function LocalBrowser({ autoStart = false }: { autoStart?: boolean }) {
         <button type="button" disabled={!running} onClick={() => send({ t: 'back' })} title={t('live.back')} aria-label={t('live.back')} className={navBtnCls}><ChevronLeft size={14} /></button>
         <button type="button" disabled={!running} onClick={() => send({ t: 'forward' })} title={t('live.forward')} aria-label={t('live.forward')} className={navBtnCls}><ChevronRight size={14} /></button>
         <button type="button" disabled={!running} onClick={() => send({ t: 'reload' })} title={t('live.reload')} aria-label={t('live.reload')} className={navBtnCls}><RotateCw size={13} /></button>
-        <input
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          disabled={!running}
-          placeholder={t('live.urlPh')}
-          className="h-7 min-w-0 flex-1 rounded-[6px] border border-border-secondary bg-card px-2.5 text-[12.5px] outline-none placeholder:text-muted-foreground/60 focus:border-accent-primary disabled:opacity-50"
-        />
-        <button type="submit" disabled={!running} title={t('live.go')} className="flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-[6px] border border-border-secondary bg-card px-2.5 text-[12px] text-muted-foreground hover:bg-tint-secondary hover:text-foreground disabled:opacity-40">
-          <CornerDownLeft size={12} />{t('live.go')}
-        </button>
+        <div className="relative flex h-7 min-w-0 flex-1 items-center rounded-full border border-border-secondary bg-tint-tertiary px-3 focus-within:border-accent-primary focus-within:bg-card">
+          <input
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            disabled={!running}
+            placeholder={t('live.urlPh')}
+            className="h-full min-w-0 flex-1 bg-transparent pr-5 text-[12.5px] outline-none placeholder:text-muted-foreground/60 disabled:opacity-50"
+          />
+          <button type="submit" disabled={!running} title={t('live.go')} aria-label={t('live.go')} className="absolute right-1.5 flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-tint-secondary hover:text-foreground disabled:opacity-35">
+            <CornerDownLeft size={11} />
+          </button>
+        </div>
         {running && (
           <button
             type="button"
             onClick={() => { manualClosedRef.current = true; send({ t: 'close' }) }}
             title={t('live.closeBrowser')}
             aria-label={t('live.closeBrowser')}
-            className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[6px] border border-border-secondary bg-card text-muted-foreground hover:bg-tint-secondary hover:text-foreground"
+            className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-muted-foreground hover:bg-tint-secondary hover:text-foreground"
           >
             <Power size={13} />
           </button>

@@ -156,10 +156,38 @@ const TOOL_KIND_MAP: Record<string, string> = {
   switch_mode: "status",
 };
 
-function toolKind(u: Record<string, unknown>): string {
+const INF_TOOL_META: Record<string, { kind?: string; title: string }> = {
+  get_output: { kind: "shell", title: "Read shell" },
+  kill_shell: { kind: "shell", title: "Kill shell" },
+  find_file_by_name: { kind: "search", title: "Find files" },
+  glob: { kind: "search", title: "Find files" },
+  grep: { kind: "search", title: "Search files" },
+  grep_search: { kind: "search", title: "Search files" },
+  search_files: { kind: "search", title: "Search files" },
+  read_subagent: { kind: "activity", title: "Checked on subagent" },
+  web_fetch: { kind: "computer", title: "Fetched web page" },
+  fetch_url: { kind: "computer", title: "Fetched web page" },
+  web_search: { kind: "search", title: "Searched web" },
+};
+
+function resolveToolMeta(u: Record<string, unknown>, uMeta: Record<string, unknown>): { kind: string; title: string } {
+  const tm = (uMeta["cognition.ai/toolMetadata"] ?? {}) as Record<string, unknown>;
+  const inf = typeof uMeta["cognition.ai/inferenceToolName"] === "string"
+    ? uMeta["cognition.ai/inferenceToolName"]
+    : typeof tm.inferenceToolName === "string" ? tm.inferenceToolName : "";
+  const rawTitle = typeof u.title === "string" ? u.title.trim() : "";
+  const mapped = INF_TOOL_META[inf] ?? INF_TOOL_META[rawTitle];
   const k = String(u.kind ?? "other");
-  if (k === "edit" || k === "delete" || k === "move") return "edit";
-  return TOOL_KIND_MAP[k] ?? "activity";
+  const baseKind = (k === "edit" || k === "delete" || k === "move") ? "edit" : (TOOL_KIND_MAP[k] ?? "activity");
+  const kind = mapped?.kind ?? baseKind;
+  if (!rawTitle || rawTitle === "tool" || rawTitle === inf || INF_TOOL_META[rawTitle]) {
+    if (mapped) return { kind, title: mapped.title };
+  }
+  if (rawTitle && /^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/.test(rawTitle)) {
+    const words = rawTitle.replace(/_/g, " ");
+    return { kind, title: words.charAt(0).toUpperCase() + words.slice(1) };
+  }
+  return { kind, title: rawTitle || mapped?.title || (inf ? inf.replace(/_/g, " ") : "tool") };
 }
 
 /** The ACP wire never links a terminal back to its tool_call: the create
@@ -645,10 +673,11 @@ function tlPush(st: TlState, e: { ts: number; seq?: number; update: Record<strin
     let uFull: Record<string, unknown> | null = null;
     const full = () => (uFull ??= resolveU(st, u));
 
+    const resolvedMeta = resolveToolMeta(u, uMeta);
     let it = st.toolItems.get(toolId);
     if (!it) {
       it = {
-        id: `t${toolId}`, ts: iso, kind: toolKind(u), title: String(u.title ?? "tool"),
+        id: `t${toolId}`, ts: iso, kind: resolvedMeta.kind, title: resolvedMeta.title,
         worklog: "input", raw_type: `tool:${String(u.kind ?? "other")}`,
       };
       it.fileUpdates = (u._dwFileUpdates as FileUpdate[] | undefined) ?? diffsToFileUpdates(u._dwBlobbed ? undefined : u.content);
@@ -677,7 +706,7 @@ function tlPush(st: TlState, e: { ts: number; seq?: number; update: Record<strin
       push(it);
     } else {
       it.ts = iso;
-      if (typeof u.title === "string") it.title = u.title;
+      if (typeof u.title === "string" && u.title.trim()) it.title = resolvedMeta.title;
       const files = (u._dwFileUpdates as FileUpdate[] | undefined) ?? diffsToFileUpdates(u._dwBlobbed ? undefined : u.content);
       if (files.length) it.fileUpdates = files;
       // The read payload (path + line range) arrives on the streaming UPDATE,

@@ -1,17 +1,30 @@
 // Seti-style file-type icons for composer file pills / attachment menus, using the
 // full icon set generated verbatim from the official app bundle.
-// The ~150KB icon table is loaded as its own chunk right after the page mounts; until it
-// lands (a few ms) lookups fall back to the default white doc glyph.
-// Lookup order: exact basename -> longest extension suffix -> default white doc glyph.
+// Loaded lazily on first `filePillSvg()` call (or browser idle) so the ~150KB icon
+// table never blocks initial page boot.
 type SetiModule = typeof import('./setiIcons.generated')
 
 const DEFAULT_SVG = '<svg viewBox="0 0 1200 1000"><path d="M394.1 537.8h411.7v54.7H394.1v-54.7zm0-130.3H624v54.7H394.1v-54.7zm0-130.3h411.7v54.7H394.1v-54.7zm0 390.9H700v54.7H394.1v-54.7z"/></svg>'
 const DEFAULT_FILL = '#d4d7d6'
 
 let seti: SetiModule | null = null
-void import('./setiIcons.generated').then((m) => { seti = m }).catch(() => null)
+let loading: Promise<void> | null = null
+
+function ensureSeti(): void {
+  if (seti || loading) return
+  loading = import('./setiIcons.generated')
+    .then((m) => { seti = m })
+    .catch(() => { loading = null })
+}
+
+if (typeof window !== 'undefined') {
+  const schedule = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback
+  if (schedule) schedule(() => ensureSeti(), { timeout: 3500 })
+  else setTimeout(() => ensureSeti(), 2500)
+}
 
 export function filePillSvg(path: string): string {
+  ensureSeti()
   const base = path.split(/[\\/]/).pop() || ''
   let svg = DEFAULT_SVG
   let fill = DEFAULT_FILL

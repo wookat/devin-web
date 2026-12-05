@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEven
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
 import { createPortal } from 'react-dom'
-import { Bot, Download, FolderInput, Pencil, Plus, Tag } from 'lucide-react'
-import { OArchive, OCheck, OChevronDown, OChevronRight, OExpand, OPin, OSearch, OX } from '../components/officialIcons'
+import { Download, FolderInput, Pencil, Plus, Tag } from 'lucide-react'
+import { OArchive, OCheck, OChevronDown, OChevronRight, OCircleDotted, OCircleX, OExpand, OPin, OSearch, OX } from '../components/officialIcons'
 import { adminFetch } from '@/lib/api'
 import { subscribeWs } from '@/lib/ws'
 import { cn } from '@/lib/utils'
@@ -27,9 +27,17 @@ interface SessionsResp {
 const STATUS_TEXT: Record<string, { label: string; cls: string }> = {
   working: { label: '进行中', cls: 'text-text-green' },
   blocked: { label: '等待输入', cls: 'text-text-orange' },
+  sleeping: { label: '已休眠', cls: 'text-muted-foreground' },
+  crashed: { label: '已崩溃', cls: 'text-red-500/85' },
   archived: { label: '已归档', cls: 'text-muted-foreground' },
 }
-const stText = (s: string) => STATUS_TEXT[s] ?? { label: s, cls: 'text-muted-foreground' }
+const rowStatusKey = (s: Row): string => {
+  if (s.status_enum === 'working' || s.status_enum === 'archived') return s.status_enum
+  if (s.status_enum === 'crashed' || s.status_enum === 'error') return 'crashed'
+  if (s.status_enum === 'blocked' && s.loaded_here) return 'blocked'
+  return 'sleeping'
+}
+const stText = (k: string) => STATUS_TEXT[k] ?? { label: k, cls: 'text-muted-foreground' }
 
 const fmtDay = (iso: string | null | undefined) => {
   if (!iso) return ''
@@ -265,7 +273,8 @@ export default function SessionsPage() {
     const [kids, setKids] = useState<Row[] | null>(null)
     const [open, setOpen] = useState(false)
     const hasKids = treeView && ((s.children?.length ?? 0) > 0 || (s.total_children ?? 0) > 0)
-    const st = stText(s.status_enum)
+    const stKey = rowStatusKey(s)
+    const st = stText(stKey)
     const dead = s.resumable === false
     const loadKids = () => {
       if (open) { setOpen(false); return }
@@ -287,12 +296,20 @@ export default function SessionsPage() {
               {open ? <OChevronDown size={13} /> : <OChevronRight size={13} />}
             </button>
           ) : <span className="size-4 shrink-0" />}
-          {s.status_enum === 'archived'
-            ? <OArchive size={14} className="shrink-0 text-text-orange" aria-label={t('common.archivedAria')} />
-            : <Bot size={14} className={cn('shrink-0', dead ? 'text-muted-foreground/50' : 'text-text-green')} />}
+          {stKey === 'archived' ? (
+            <OArchive size={14} className="shrink-0 text-text-orange" aria-label={t('common.archivedAria')} />
+          ) : stKey === 'working' ? (
+            <OCircleDotted size={15} className="shrink-0 text-text-green motion-safe:animate-spin" />
+          ) : stKey === 'crashed' ? (
+            <OCircleX size={14} className="shrink-0 text-red-500/80" />
+          ) : (
+            <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden>
+              <span className={cn('size-1 rounded-full', stKey === 'blocked' ? 'bg-amber-500' : 'bg-muted-foreground/45')} />
+            </span>
+          )}
           <div className="flex min-w-0 items-center gap-2 overflow-hidden" style={depth ? { paddingLeft: depth * 18 } : undefined}>
-            <span className={cn('truncate text-[13px] font-medium leading-[18px] text-foreground', dead && 'text-muted-foreground')}>{s.title || s.devin_id}</span>
-            <span className={cn('flex min-w-0 max-w-56 items-center whitespace-nowrap pr-0.5 text-[13px] leading-[18px]', st.cls)}>{t('sp.st.' + s.status_enum, { defaultValue: st.label })}</span>
+            <span className={cn('min-w-0 truncate text-[13px] font-medium leading-[18px] text-foreground', dead && 'text-muted-foreground')}>{s.title || s.devin_id}</span>
+            <span className={cn('shrink-0 whitespace-nowrap pr-0.5 text-[13px] leading-[18px]', st.cls)}>{t('sp.st.' + stKey, { defaultValue: st.label })}</span>
             {dead && <span className="shrink-0 rounded bg-muted px-1 text-[10px] leading-[15px] text-muted-foreground">{t('sp.deadBadge')}</span>}
             {s.is_pinned && <OPin size={11} className="shrink-0 text-muted-foreground" />}
           </div>

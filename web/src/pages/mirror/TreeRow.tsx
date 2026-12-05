@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { createPortal } from 'react-dom'
 import { Expand, Folder as FolderIcon, GitPullRequest, Link2, Lock, Pencil, Plus } from 'lucide-react'
 import { useDraggable, useDroppable, type DraggableAttributes, type DraggableSyntheticListeners } from '@dnd-kit/core'
-import { OArchive, OChevronRight, ODots, OPin, OPinSlash, OX } from '../../components/officialIcons'
+import { OArchive, OChevronRight, OCircleX, ODots, OPin, OPinSlash, OX } from '../../components/officialIcons'
 import { adminFetch } from '@/lib/api'
 import { StatusDot } from '@/components/ui'
 import { cn } from '@/lib/utils'
@@ -176,7 +176,7 @@ function TreeRowImpl({ s, depth, activeDevinId, folders, onOpen, onPrefetch, onR
           ) : s.status_enum === 'archived' ? (
             <OArchive size={15} className="text-text-orange" />
           ) : crashed ? (
-            <span className="size-1.5 rounded-full bg-red-500" />
+            <OCircleX size={15} className="text-red-500/80" />
           ) : (
             <span className="size-1.5 rounded-full bg-muted-foreground/35" />
           )}

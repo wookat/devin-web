@@ -1,24 +1,28 @@
+import { Suspense, lazy } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type TimelineItem } from '@/components/Timeline'
 import { type PublicMessage, type DashboardData } from '@/lib/api'
 import { attachmentUrl, type ViewerCaps } from '@/lib/viewer'
-import Dashboard from '@/components/Dashboard'
-import TermPanel from '@/components/TermPanel'
 import { PanelPullRequestIcon } from '@/components/panelTabIcons'
 import { type SessionDetail } from './pageBits'
 import { type MirrorTreeSession } from './treeCache'
 import { type PanelKey, PANELS, prNumber, type PanelIcon } from './panelTabs'
 import { type ReducedStatus } from './statusReduce'
-import { type WfAgentEventState, AgentsPanel } from './AgentsPanel'
+import type { WfAgentEventState } from './AgentsPanel'
 import { PermissionSidebarPanel } from './Permission'
-import { FileViewerPanel, ShellPanel, AttachmentsPanel } from './ViewerPanels'
+import { ShellPanel, AttachmentsPanel, FileViewerPanel } from './ViewerPanels'
 import { SidechatPanel } from './Sidechat'
-import { PrPanel } from './PrPanel'
 import { ProgressPanel, WorklogPanel } from './ProgressPanels'
-import { ChangesPanel } from './ChangesPanel'
-import { ComputerPanel } from './ComputerPanel'
-import { WorkspacePanel } from './WorkspacePanel'
-import { ResourcesPanel, SubagentsPanel } from './ResourcePanels'
+
+const Dashboard = lazy(() => import('@/components/Dashboard'))
+const TermPanel = lazy(() => import('@/components/TermPanel'))
+const AgentsPanel = lazy(() => import('./AgentsPanel').then((m) => ({ default: m.AgentsPanel })))
+const PrPanel = lazy(() => import('./PrPanel').then((m) => ({ default: m.PrPanel })))
+const ChangesPanel = lazy(() => import('./ChangesPanel').then((m) => ({ default: m.ChangesPanel })))
+const ComputerPanel = lazy(() => import('./ComputerPanel').then((m) => ({ default: m.ComputerPanel })))
+const WorkspacePanel = lazy(() => import('./WorkspacePanel').then((m) => ({ default: m.WorkspacePanel })))
+const ResourcesPanel = lazy(() => import('./ResourcePanels').then((m) => ({ default: m.ResourcesPanel })))
+const SubagentsPanel = lazy(() => import('./ResourcePanels').then((m) => ({ default: m.SubagentsPanel })))
 
 type WfState = {
   status: Map<string, string>
@@ -114,11 +118,10 @@ function PanelContent({ panel, displayedPanelKeys, permSide, isVisitor, tabs, fi
       )
     }
   }
-  const computerAsleep = !woke && !(woke || ['working', 'running', 'resumed', 'restored', 'initializing', 'resume_requested', 'resume_requested_frontend'].includes(statusState.enum))
   const newestPr = [...panelPrs].sort((a, b) => Number(b.number ?? prNumber(b) ?? 0) - Number(a.number ?? prNumber(a) ?? 0))[0]
   const landingRows: { key: string; label: string; description: string; MenuIcon: PanelIcon; disabled?: boolean; onClick: () => void }[] = [
     { key: 'computer', label: t('panels.computer'), description: t('panels.computer_d'), MenuIcon: PANELS.computer.MenuIcon, onClick: () => openTab('computer') },
-    { key: 'editor', label: t('panels.editor'), description: computerAsleep ? t('panels.editorWake') : t('panels.editor_d'), MenuIcon: PANELS.editor.MenuIcon, disabled: computerAsleep, onClick: () => openTab('editor') },
+    { key: 'editor', label: t('panels.editor'), description: t('panels.editor_d'), MenuIcon: PANELS.editor.MenuIcon, onClick: () => openTab('editor') },
     { key: 'changes', label: t('panels.changes'), description: t('panels.changes_d'), MenuIcon: PANELS.changes.MenuIcon, onClick: () => openTab('changes') },
     { key: 'worklog', label: t('panels.worklog'), description: t('panels.worklog_d'), MenuIcon: PANELS.worklog.MenuIcon, onClick: () => openTab('worklog') },
     { key: 'agents', label: t('panels.agents'), description: t('panels.agents_d'), MenuIcon: PANELS.agents.MenuIcon, onClick: () => openTab('agents') },
@@ -148,7 +151,11 @@ function PanelContent({ panel, displayedPanelKeys, permSide, isVisitor, tabs, fi
               </div>
             </div>
           </div>
-        ) : renderPanel(panel)}
+        ) : (
+          <Suspense fallback={<div className="flex h-full items-center justify-center"><div className="size-4 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-muted-foreground" /></div>}>
+            {renderPanel(panel)}
+          </Suspense>
+        )}
       </div>
     </div>
   )

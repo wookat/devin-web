@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import './index.css'
 import './lib/migrateKeys' // side-effect: wb* → dw* localStorage rename (runs before i18n)
-import './i18n'
+import { i18nReady } from './i18n'
 
 const AdminSessionPage = lazy(() => import('./pages/AdminSession'))
 const AdminMirrorPage = lazy(() => import('./pages/AdminMirror'))
@@ -113,5 +113,5 @@ function mount(boot: RouteModule | null) {
   )
 }
 
-if (bootImport) bootImport.then(mount, () => mount(null))
-else mount(null)
+Promise.all([i18nReady, bootImport ?? Promise.resolve(null)])
+  .then(([, boot]) => mount(boot), () => mount(null))

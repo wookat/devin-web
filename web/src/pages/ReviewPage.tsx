@@ -94,7 +94,7 @@ export default function ReviewPage() {
     <div className="flex h-dvh overflow-hidden bg-layout-ground text-foreground md:py-1.5 md:pr-1.5">
       {sidebar}
       <div className={cn('flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:border-y md:border-r md:border-black/[0.06] dark:md:border-white/[0.08]', sideOpen ? 'md:rounded-r-[8px]' : 'md:rounded-[8px] md:border-l')}>
-        <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border-secondary px-2 pr-[7px]">
+        <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border-secondary px-2 pr-[7px] md:hidden">
           {expandBtn}
         </header>
         <div className="flex flex-1 flex-col items-center justify-center gap-5 px-6">

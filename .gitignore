@@ -16,15 +16,19 @@ server.log
 /_*.mjs
 /_*.ps1
 /NUL
-.playwright-mcp/  
-_*.txt  
-shot_only.py  
-child-page.png  
-/_*  
-AGENTS_hivetix.md  
-_devin_assets/  
+/nul
+/-p/
+/%TEMP%*
+.playwright-mcp/
+_*.txt
+shot_only.py
+child-page.png
+/_*
+AGENTS_hivetix.md
+_devin_assets/
+_deob/
 
 # parity forensics: auth profile + captured evidence
 test/parity/.auth/
 docs/parity/
-/ppt-staging/  
+/ppt-staging/
