@@ -9,12 +9,12 @@ import { stageUpload } from "../../uploads.js";
 import { loadReg, saveReg, meta } from "../../dwstore.js";
 import { remapLegacyCwd } from "../../store.js";
 
-import { sessionConfig, agentLevelConfig, sessionStatus, listLocalSessions } from "../../sessionview.js";
+import { sessionConfig, agentLevelConfig, sessionStatus, listLocalSessions, listRegistrySessions } from "../../sessionview.js";
 import { dispatchPrompt } from "../../sessionprompt.js";
 import {markLoadedOn } from "../../sessionplace.js";
 import { isDraining } from "../../sessionlive.js";
 import { captureLoadResponse, agentCfg, accountCfg, type ConfigOption } from "../../sessioncfg.js";
-import { agentById, agentCheck, listAgents, probeAgent, saveUserAgents } from "../../agents.js";
+import { agentById, agentCheck, agentCheckSWR, listAgents, probeAgent, saveUserAgents } from "../../agents.js";
 import { publicSshHost } from "../../ssh.js";
 import { json, readJson } from "../../httputil.js";
 import { scanLocalSkills } from "../admin.js";
@@ -86,14 +86,11 @@ export async function handleNewSession(ctx: ApiContext, req: IncomingMessage, re
     if (ssh) mm.ssh = ssh;
     saveReg();
     const task = String(body.task ?? "").trim();
-    // apply last-used model/mode — desktop carries the pick into new sessions
-    const last = loadReg(ctx).lastConfig ?? {};
-    for (const [cfgId, val] of Object.entries(last)) {
-      try {
-        if (cfgId === "mode" || cfgId === "_mode") await acp.setMode(s.sessionId, val);
-        else await acp.setConfigOption(s.sessionId, cfgId, val);
-      } catch { /* group may not exist on this profile */ }
-    }
+    // apply last-used model/mode — desktop carries the pick into new
+    // sessions. Independent groups, parallel RPC (serial awaited round-trips
+    // used to add a few hundred ms per pick to session creation).
+    await Promise.allSettled(Object.entries(loadReg(ctx).lastConfig ?? {}).map(([cfgId, val]) =>
+      cfgId === "mode" || cfgId === "_mode" ? acp.setMode(s.sessionId, val) : acp.setConfigOption(s.sessionId, cfgId, val)));
     const atts = Array.isArray(body.attachments) ? body.attachments : [];
     if (task || atts.length) dispatchPrompt(ctx, s.sessionId, task || " ", atts);
     json(res, 200, { ok: true, id: s.sessionId, devin_session_id: s.sessionId });
@@ -108,7 +105,12 @@ export async function handleNewSession(ctx: ApiContext, req: IncomingMessage, re
   }
 
   if (p === "/api/admin/composer-meta" && m === "GET") {
-    const listed = await listLocalSessions(ctx);
+    // Registry-only listing — the live session/list walk (paginated RPC +
+    // a possible cold acp spawn inside manager.get) used to sit in this
+    // endpoint's critical path, pinning the draft composer's model/mode
+    // pills at "…" for seconds. The @-mention list tolerates journaled
+    // rows; the sidebar still polls the live list for real state.
+    const listed = listRegistrySessions(ctx);
     const sessions = listed.slice(0, 30).map((s) => ({ id: s.id, title: s.title, snippet: "" }));
     // slash commands + repos from any currently-loaded session's config
     let commands: { command: string; description: string; hint?: string }[] = [];
@@ -151,24 +153,26 @@ export async function handleNewSession(ctx: ApiContext, req: IncomingMessage, re
     // /admin/new composer shows the real mode+model pills before any
     // session exists (same lastAgentCfg fallback sessionConfig uses).
     const wantAgent = url.searchParams.get("agent") ?? "";
+    const wantA = wantAgent || "devin";
     // devin catalogs are per-account — prefer the pick's own capture. When
     // it's absent the agent-keyed cache still fills modes/commands, but the
     // MODEL group must not leak the other account's catalog → nulled below.
-    const acc = wantAgent === "devin" ? accountCfg(ctx.accounts.pick()) : undefined;
-    const ac = wantAgent ? (acc ?? agentCfg(wantAgent)) : undefined;
+    const acc = wantA === "devin" ? accountCfg(ctx.accounts.pick()) : undefined;
+    const ac = wantAgent ? (acc ?? agentCfg(wantAgent)) : acc;
     const EMPTY_CFG = { options: null, mode: null, commands: [], model: null } as unknown as ReturnType<typeof sessionConfig>;
-    const wantA = wantAgent || "devin";
     const peerSid = sessions.find((s) => (meta(ctx, s.id).agent ?? "devin") === wantA)?.id
       ?? Object.keys(loadReg(ctx).sessions).find((sid) => (loadReg(ctx).sessions[sid].agent ?? "devin") === wantA);
-    const cfg = wantAgent
-      ? (ac && (ac.configOptions?.length || ac.modes) ? agentLevelConfig(ac as { configOptions?: ConfigOption[]; modes?: { currentModeId: string; availableModes?: { id: string; name?: string }[] } | null }) : (peerSid ? sessionConfig(ctx, peerSid) : EMPTY_CFG))
-      : sessionConfig(ctx, peerSid ?? sessions[0]?.id ?? "");
+    const cfg = (ac && (ac.configOptions?.length || ac.modes))
+      ? agentLevelConfig(ac as { configOptions?: ConfigOption[]; modes?: { currentModeId: string; availableModes?: { id: string; name?: string }[] } | null })
+      : (wantAgent
+          ? (peerSid ? sessionConfig(ctx, peerSid) : EMPTY_CFG)
+          : sessionConfig(ctx, peerSid ?? sessions[0]?.id ?? ""));
     // Never-seen account → the model catalog fell back to an ambiguous
     // (possibly previous-account) source — hide it rather than lie.
     if (wantA === "devin" && !acc && cfg.model) cfg.model = null;
     // Enabled agents for the draft picker's dropdown (disabled entries
     // stay hidden — their existing sessions still run via meta.agent).
-    const checks = await Promise.all(listAgents().map(async (a) => [a, a.disabled ? null : await agentCheck(a)] as const));
+    const checks = await Promise.all(listAgents().map(async (a) => [a, a.disabled ? null : await agentCheckSWR(a)] as const));
     const agents = checks.filter(([, c]) => c?.installed).map(([a]) => ({ id: a.id, label: a.label }));
     // Playbooks are local (reg.playbooks) — the composer `!` trigger lists
     // them and selecting one expands its prompt into the input. `shortcut`

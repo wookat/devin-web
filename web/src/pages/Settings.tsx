@@ -1,3 +1,6 @@
+import DwMark from '@/components/DwMark'
+import { Home, Rows3, GitPullRequest, Settings as SettingsCog, Globe } from 'lucide-react'
+import i18n from '@/i18n'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router-dom'
@@ -58,9 +61,36 @@ export default function Settings() {
   const [sq, setSq] = useState('')
 
   return (
-    <div className="flex h-screen bg-background text-foreground">
+    <div className="flex h-dvh overflow-hidden bg-layout-ground text-foreground md:py-1.5 md:pr-1.5 max-md:pl-0">
+      {/* Tier 1: matching 52px services rail on layout-ground */}
+      <nav aria-label="Services" className="hidden w-[52px] shrink-0 flex-col items-center gap-0.5 bg-layout-ground px-2 py-1 md:flex">
+        <Link to="/admin/new" title={t('set.backToApp')} aria-label={t('set.backToApp')} className="mb-1 flex size-9 items-center justify-center rounded-[10px] text-foreground hover:bg-tint-secondary">
+          <DwMark size={18} />
+        </Link>
+        <Link to="/admin/new" title={t('sp.home', { defaultValue: 'Home' })} aria-label={t('sp.home', { defaultValue: 'Home' })} className="flex size-9 items-center justify-center rounded-[10px] text-muted-foreground hover:bg-tint-secondary hover:text-foreground">
+          <Home size={18} />
+        </Link>
+        <Link to="/admin/sessions" title={t('sp.sessionsMgmt', { defaultValue: 'Sessions' })} aria-label={t('sp.sessionsMgmt', { defaultValue: 'Sessions' })} className="flex size-9 items-center justify-center rounded-[10px] text-muted-foreground hover:bg-tint-secondary hover:text-foreground">
+          <Rows3 size={18} />
+        </Link>
+        <Link to="/admin/review" title={t('rv.back', { defaultValue: 'Review' })} aria-label={t('rv.back', { defaultValue: 'Review' })} className="flex size-9 items-center justify-center rounded-[10px] text-muted-foreground hover:bg-tint-secondary hover:text-foreground">
+          <GitPullRequest size={18} />
+        </Link>
+        <div className="flex-1" />
+        <button
+          type="button"
+          onClick={() => void i18n.changeLanguage(i18n.language.startsWith('zh') ? 'en' : 'zh')}
+          title={i18n.language.startsWith('zh') ? 'Switch to English' : '切换为中文'}
+          className="flex size-9 cursor-pointer items-center justify-center rounded-[10px] text-muted-foreground hover:bg-tint-secondary hover:text-foreground"
+        >
+          <Globe size={18} />
+        </button>
+        <Link to="/settings" title={t('set.settings')} aria-label={t('set.settings')} className="flex size-9 items-center justify-center rounded-[10px] bg-tint-primary text-foreground">
+          <SettingsCog size={18} />
+        </Link>
+      </nav>
       {/* Official left rail: 300px full-height settings nav (md+) */}
-      <aside className="hidden w-[300px] shrink-0 flex-col border-r border-border bg-background md:flex">
+      <aside className="hidden w-[300px] shrink-0 flex-col overflow-hidden border-r border-border-secondary bg-background md:flex md:rounded-l-[8px] md:border-y md:border-l md:border-black/[0.06] dark:md:border-white/[0.08]">
         <div className="flex h-11 items-center border-b border-border px-3">
           <Link to="/admin/new" className="flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground">
             <ArrowLeft size={14} /> {t('set.backToApp')}
@@ -94,7 +124,7 @@ export default function Settings() {
           })}
         </nav>
       </aside>
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:rounded-r-[8px] md:border-y md:border-r md:border-black/[0.06] dark:md:border-white/[0.08]">
       {/* Official 44px top bar (all widths): breadcrumb "Settings / Preferences" */}
       <header className="flex h-11 flex-shrink-0 select-none items-center gap-1 border-b border-border px-3">
         <Link to="/admin/new" aria-label={t('set.back')} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent md:hidden">

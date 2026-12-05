@@ -21,7 +21,6 @@ import { type Group } from './composerMeta'
 import { type PanelKey, serializeOfficialTab } from './panelTabs'
 import { time, rowClock, clock } from './timelineUtil'
 import { type ReducedStatus, stText } from './statusReduce'
-import { AwaitingInstructionsGlyph } from './glyphs'
 import { PermissionCard } from './Permission'
 import { EventRow, WorkGroup } from './TimelineRows'
 import { splitAttachments, isOwnUserMessage } from './attachments'
@@ -175,14 +174,14 @@ function TimelineGroupInner({ g, isLast, id, isVisitor, isSub, caps, detail, sta
       const repos = g.item.raw_type === 'initial_user_message' ? extractRepos(g.item.body || '', detail?.session.repos) : []
       return (
       <div data-eid={g.item.id} data-message-event-id={g.item.id} data-message-author={isUser ? 'user' : 'devin'} data-message-ts={g.item.ts ? String(new Date(g.item.ts).getTime()) : undefined} data-quotable-surface className={cn('group group/message-wrapper relative my-2.5 flex flex-col gap-1', own ? 'items-end' : 'items-start')}>
-        {!own && showHeader ? (
-          <ParticipantHeader kind={isUser ? 'user' : 'devin'} name={isUser ? (g.item.title || 'User') : undefined} ts={g.item.ts} />
+        {isUser && !own && showHeader ? (
+          <ParticipantHeader kind="user" name={g.item.title || 'User'} ts={g.item.ts} />
         ) : null}
         {hasText && <div className={cn(
-          'text-[14px] leading-[20px]',
+          'text-[14px] leading-[23px]',
           isUser
-            ? cn('w-fit max-w-full overflow-hidden rounded-[16px] bg-tint-tertiary px-3.5 py-2', own ? 'rounded-tr-[4px]' : 'rounded-tl-[4px] self-start')
-            : 'w-full',
+            ? cn('w-fit max-w-[min(100%,506px)] overflow-hidden rounded-[18px] bg-tint-tertiary px-3.5 py-2 leading-[22px]', !own && 'self-start')
+            : 'w-full text-foreground',
         )} title={!isUser ? clock(g.item.ts) : undefined}>
           {(() => {
             const inner = (
@@ -274,7 +273,7 @@ function TimelineGroupInner({ g, isLast, id, isVisitor, isSub, caps, detail, sta
         seconds={g.seconds}
         sessionId={id}
         mt={mediaTok}
-        defaultOpen
+        defaultOpen={isLast && status === 'working'}
         live={isLast && status === 'working'}
         tailThoughtId={tailThoughtId}
         selectedId={panel === 'worklog' ? worklogJump ?? undefined : undefined}
@@ -313,7 +312,7 @@ function StatusTail({ statusState, actionRequired, woke, controlling, onResume, 
       </div>
     ) : statusState.enum === 'blocked' ? (
       <div className="my-4 flex items-center gap-2 text-[13px] leading-[18px] text-muted-foreground">
-        <AwaitingInstructionsGlyph className="size-4 shrink-0 text-orange-500" />
+        <span className={cn('size-2 shrink-0 rounded-full', statusState.persona === 'wait' && !statusState.isSleeping ? 'bg-[rgb(245,142,58)]' : 'bg-muted-foreground/40')} />
         {stText(t, statusState.tailText)}
       </div>
     ) : ['working', 'resumed', 'restored'].includes(statusState.enum) ? (
@@ -333,17 +332,17 @@ function StatusTail({ statusState, actionRequired, woke, controlling, onResume, 
         aria-label={t('tl.wakeDevin')}
         disabled={controlling}
         onClick={onResume}
-        className="group mt-5 mb-2 flex cursor-pointer items-start gap-[6px] text-left"
+        className="group mt-4 mb-2 flex cursor-pointer items-center gap-2 text-left text-muted-foreground hover:text-foreground"
       >
-        <WakePersona />
+        <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground/50" />
         <span className="grid min-h-[17px] overflow-hidden text-[13px] leading-[18px]">
           <span className="col-start-1 row-start-1 duration-200 group-hover:-translate-y-full motion-safe:transition-transform">{t('tl.wentSleep')}</span>
           <span className="col-start-1 row-start-1 translate-y-full duration-200 group-hover:translate-y-0 motion-safe:transition-transform">{controlling ? t('menu.connecting') : stText(t, statusState.wakeText)}</span>
         </span>
       </button>
     ) : statusState.isSleeping && !isVisitor && !statusState.wakeable ? (
-      <div className="mb-2 mt-5 flex items-start gap-[6px] text-muted-foreground">
-        <WakePersona />
+      <div className="mb-2 mt-4 flex items-center gap-2 text-muted-foreground">
+        <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground/50" />
         <div className="flex flex-col">
           <span className="min-h-[17px] text-[13px] leading-[18px]">{stText(t, statusState.shortMessage)}</span>
           {statusState.enum === 'crashed' && detail?.session.auto_recover ? (

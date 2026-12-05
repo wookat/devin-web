@@ -124,7 +124,7 @@ function TabStrip({ isVisitor, caps, allItems, detail, treeNode, id, mediaTok, p
     })
   }, [id, setClosedTabIds, setTabs, setShowPanel, setPanel])
   return (
-    <div className="flex h-11 items-center gap-1 overflow-hidden p-2">
+    <div className="flex h-[44px] shrink-0 items-center gap-1 overflow-hidden border-b border-transparent bg-background px-2">
       <div role="tablist" className="relative min-w-0 flex-1 flex items-center gap-1 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         onDragOver={(e) => { if (dragTab.current) e.preventDefault() }}
         onDrop={(e) => { e.preventDefault(); if (dragTab.current) { moveTab(dragTab.current, null, displayedPanelKeys); dragTab.current = null } }}>
@@ -138,6 +138,7 @@ function TabStrip({ isVisitor, caps, allItems, detail, treeNode, id, mediaTok, p
             draggable: true,
             'data-sortable-tab': '',
             'data-flash-key': key,
+            'data-slot-active': panel === key ? '' : undefined,
             onContextMenu: (e: ReactMouseEvent) => { e.preventDefault(); if (close) setPanelTabMenu({ x: e.clientX, y: e.clientY, close }) },
             onClick: () => { tabSyncBlocked.current = false; setPanel(key); setUserPickedActiveTab(true); setPermSide(null); docNotify(id, key, 'focus') },
             onKeyDown: (e: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -158,8 +159,10 @@ function TabStrip({ isVisitor, caps, allItems, detail, treeNode, id, mediaTok, p
               }
             },
             className: cn(
-              'group flex h-7 shrink-0 select-none items-center gap-0.5 rounded-[6px] py-[3px] pl-[3px] pr-[6px] text-[13px] font-normal leading-[18px] whitespace-nowrap',
-              panel === key ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent',
+              'min-tab-slot group relative flex h-[28px] shrink-0 cursor-pointer select-none items-center gap-1.5 rounded-[6px] px-2.5 text-[13px] leading-[18px] whitespace-nowrap transition-colors before:pointer-events-none before:absolute before:-left-0.5 before:top-1/2 before:h-4 before:w-px before:-translate-y-1/2 before:bg-border first:before:hidden hover:before:hidden data-[slot-active]:before:hidden [.min-tab-slot:hover+&]:before:hidden [.min-tab-slot[data-slot-active]+&]:before:hidden',
+              panel === key
+                ? 'bg-tint-secondary font-normal text-foreground'
+                : 'font-normal text-muted-foreground hover:bg-tint-secondary hover:text-foreground',
             ),
           })
           const closeButton = (onClose: () => void, active: boolean) => (
@@ -168,10 +171,12 @@ function TabStrip({ isVisitor, caps, allItems, detail, treeNode, id, mediaTok, p
               aria-label={t('tabs.closeTab')}
               title={t('tabs.closeTab')}
               onClick={(e) => { e.stopPropagation(); onClose() }}
-              className={cn('absolute inset-0 flex size-[22px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-accent',
-                active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100')}
+              className={cn(
+                'flex size-[20px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] text-muted-foreground hover:bg-tint-primary hover:text-foreground transition-opacity',
+                active ? 'opacity-70 hover:opacity-100' : 'opacity-0 group-hover:opacity-75 group-hover:hover:opacity-100',
+              )}
             >
-              <PanelCloseTabIcon size={16} />
+              <PanelCloseTabIcon size={13} />
             </button>
           )
           return displayed.map((dk) => {
@@ -182,13 +187,11 @@ function TabStrip({ isVisitor, caps, allItems, detail, treeNode, id, mediaTok, p
               const isActive = panel === key
               return (
                 <div {...tabProps(key, () => closeTab(key))} key={key}>
-                  <span className="relative size-[22px] shrink-0">
-                    <span className={cn('absolute inset-0 flex items-center justify-center', isActive ? 'opacity-0' : 'opacity-100 group-hover:opacity-0')}>
-                      <Icon size={16} />
-                    </span>
-                    {closeButton(() => closeTab(key), isActive)}
+                  <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
+                    <Icon size={14} />
                   </span>
                   <span className="max-w-[120px] truncate">{label}</span>
+                  {closeButton(() => closeTab(key), isActive)}
                 </div>
               )
             }
@@ -204,13 +207,11 @@ function TabStrip({ isVisitor, caps, allItems, detail, treeNode, id, mediaTok, p
               }
               return (
                 <div {...tabProps(key, doClose)} key={key}>
-                  <span className="relative size-[22px] shrink-0">
-                    <span className={cn('absolute inset-0 flex items-center justify-center', isActive ? 'opacity-0' : 'opacity-100 group-hover:opacity-0')}>
-                      <PanelPullRequestIcon size={16} className={pr.draft ? 'text-muted-foreground' : pr.state === 'closed' ? 'text-[#f53b3a]' : pr.state === 'merged' ? 'text-[rgb(149,108,222)]' : 'text-green-600'} />
-                    </span>
-                    {closeButton(doClose, isActive)}
+                  <span className="flex size-4 shrink-0 items-center justify-center">
+                    <PanelPullRequestIcon size={14} className={pr.draft ? 'text-muted-foreground' : pr.state === 'closed' ? 'text-[#f53b3a]' : pr.state === 'merged' ? 'text-[rgb(149,108,222)]' : 'text-green-600'} />
                   </span>
                   <span className="max-w-[120px] truncate">PR #{pr.num}</span>
+                  {closeButton(doClose, isActive)}
                 </div>
               )
             }
@@ -225,16 +226,14 @@ function TabStrip({ isVisitor, caps, allItems, detail, treeNode, id, mediaTok, p
             }
             return (
               <div {...tabProps(key, doClose)} key={key} ref={(el) => { if (panel === key) el?.scrollIntoView({ inline: 'nearest', block: 'nearest' }) }}>
-                <span className="relative size-[22px] shrink-0">
-                  <span className={cn('absolute inset-0 flex items-center justify-center [&_svg]:size-4', isActive ? 'opacity-0' : 'opacity-100 group-hover:opacity-0')} dangerouslySetInnerHTML={{ __html: filePillSvg(f.name) }} />
-                  {closeButton(doClose, isActive)}
-                </span>
+                <span className="flex size-4 shrink-0 items-center justify-center [&_svg]:size-3.5" dangerouslySetInnerHTML={{ __html: filePillSvg(f.name) }} />
                 <span className="max-w-[120px] truncate">{f.name}</span>
+                {closeButton(doClose, isActive)}
               </div>
             )
           })
         })()}
-        <div className="sticky right-0 z-10 flex h-7 shrink-0 items-center self-center bg-card pl-1">
+        <div className="sticky right-0 z-10 flex h-7 shrink-0 items-center self-center bg-wash/80 pl-1 backdrop-blur-sm">
           <button
             ref={addBtnRef}
             onClick={(e) => {

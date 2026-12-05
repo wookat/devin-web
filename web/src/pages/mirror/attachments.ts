@@ -23,7 +23,7 @@ function attachmentName(url: string): string {
  *  messages use the official right-aligned treatment; every other participant,
  *  including Devin Bot, keeps the participant header. */
 function isOwnUserMessage(it: TimelineItem): boolean {
-  return it.role === 'user' && it.own === true
+  return it.role === 'user' && it.own !== false
 }
 
 const AVATAR_HUES = ['bg-rose-500', 'bg-orange-500', 'bg-emerald-500', 'bg-sky-500', 'bg-violet-500', 'bg-pink-500', 'bg-teal-500', 'bg-amber-500']

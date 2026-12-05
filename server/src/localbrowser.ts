@@ -1,13 +1,13 @@
 /**
  * localbrowser — interactive browser embedded in the admin UI.
  *
- * A dedicated Edge/Chrome instance (its own profile dir, CDP bound to
+ * A dedicated Edge/Chrome/Chromium instance (its own profile dir, CDP bound to
  * 127.0.0.1) is launched on demand. Page.startScreencast JPEG frames are
  * forwarded to /ws/browser clients; their pointer/keyboard events go back
- * through Input.dispatch*. Only this window is controllable — the host
- * desktop itself stays read-only (see screen.ts).
+ * through Input.dispatch*.
  *
  * Client → server JSON:  {t:'open',url?} {t:'navigate',url} {t:'close'}
+ *                        {t:'back'} {t:'forward'} {t:'reload'}
  *                        {t:'mouse',type,u,v,button?,clickCount?,mods?}
  *                        {t:'wheel',u,v,dx,dy}
  *                        {t:'key',type,key,code,vk,mods}
@@ -20,19 +20,45 @@
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { WebSocket } from "ws";
 
-const CANDIDATES = [
-  "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-  "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-  "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-  "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-];
+const CANDIDATES = process.platform === "win32"
+  ? [
+      "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+      "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+      "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+      "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+    ]
+  : [
+      "/usr/bin/google-chrome",
+      "/usr/bin/google-chrome-stable",
+      "/usr/bin/chromium",
+      "/snap/bin/chromium",
+      "/usr/bin/chromium-browser",
+    ];
 
 function findBrowser(): string | null {
-  for (const p of CANDIDATES) if (fs.existsSync(p)) return p;
+  for (const c of CANDIDATES) if (fs.existsSync(c)) return c;
   return null;
+}
+
+function isSnapChromium(exe: string): boolean {
+  if (process.platform !== "linux") return false;
+  if (exe.includes("/snap/")) return true;
+  try {
+    if (fs.realpathSync(exe).includes("/snap/")) return true;
+  } catch { /* ignore */ }
+  return exe.endsWith("chromium-browser") && fs.existsSync("/snap/bin/chromium");
+}
+
+function resolveProfileDir(exe: string): string {
+  const dir = process.platform === "linux" && isSnapChromium(exe)
+    ? path.join(os.homedir(), "snap", "chromium", "common", "devin-web-browser")
+    : profileDir;
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
 }
 
 let profileDir = "";
@@ -86,6 +112,8 @@ let lastMeta: PageMeta = {};
 let lastFrame: string | null = null;
 let currentUrl = "";
 let screencasting = false;
+let castW = 1280;
+let castH = 800;
 let launching: Promise<void> | null = null;
 const clients = new Set<WebSocket>();
 
@@ -131,8 +159,8 @@ function onPageEvent(method: string, params: Record<string, unknown>): void {
     return;
   }
   if (method === "Page.frameNavigated") {
-    const frame = (params as { frame?: { url?: string } }).frame;
-    if (frame?.url && frame.url !== currentUrl) {
+    const frame = (params as { frame?: { url?: string; parentId?: string } }).frame;
+    if (frame?.url && !frame.parentId && frame.url !== currentUrl) {
       currentUrl = frame.url;
       broadcast({ t: "nav", url: currentUrl });
     }
@@ -141,11 +169,16 @@ function onPageEvent(method: string, params: Record<string, unknown>): void {
 
 async function attachPage(): Promise<void> {
   const targets = await waitTargets();
-  const target = targets.find((t) => t.type === "page");
+  const target =
+    targets.find((t) => t.type === "page" && !t.url.startsWith("chrome-extension://")) ??
+    targets.find((t) => t.type === "page");
   if (!target) throw new Error("no page target");
   currentUrl = target.url || currentUrl;
   page = await connectCdp(target.webSocketDebuggerUrl, onPageEvent);
   await page.send("Page.enable");
+  await page.send("Emulation.setDeviceMetricsOverride", {
+    width: castW, height: castH, deviceScaleFactor: 1, mobile: false,
+  }).catch(() => { /* optional */ });
   if (clients.size) startCast();
 }
 
@@ -153,7 +186,7 @@ function startCast(): void {
   if (screencasting || !page) return;
   screencasting = true;
   void page.send("Page.startScreencast", {
-    format: "jpeg", quality: 60, maxWidth: 1600, maxHeight: 1000, everyNthFrame: 1,
+    format: "jpeg", quality: 65, maxWidth: castW, maxHeight: castH, everyNthFrame: 1,
   }).catch(() => { screencasting = false; });
 }
 
@@ -179,8 +212,16 @@ async function adopt(portFile: string): Promise<boolean> {
 
 /** Kill browsers holding our profile dir but unreachable over devtools —
  * they'd swallow the next launch via the profile singleton. */
-async function killStale(): Promise<void> {
-  const pattern = profileDir.replace(/\\/g, "\\\\").replace(/'/g, "''").replace(/%/g, "[%]%") + "%";
+async function killStale(dir: string): Promise<void> {
+  if (process.platform !== "win32") {
+    const pk = spawn("pkill", ["-f", dir], { stdio: "ignore" });
+    await new Promise<void>((r) => { pk.on("exit", r); pk.on("error", r); setTimeout(r, 3000); });
+    for (const f of ["SingletonLock", "SingletonCookie", "SingletonSocket"]) {
+      try { fs.rmSync(path.join(dir, f), { force: true }); } catch { /* ignore */ }
+    }
+    return;
+  }
+  const pattern = dir.replace(/\\/g, "\\\\").replace(/'/g, "''").replace(/%/g, "[%]%") + "%";
   const ps = spawn("powershell.exe", [
     "-NoProfile", "-NonInteractive", "-Command",
     `Get-CimInstance Win32_Process | Where-Object { ($_.Name -eq 'msedge.exe' -or $_.Name -eq 'chrome.exe') -and $_.CommandLine -like '${pattern}' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`,
@@ -192,23 +233,38 @@ async function launch(url: string): Promise<void> {
   if (page) return;
   const exe = findBrowser();
   if (!exe) throw new Error("no Edge/Chrome installation found");
-  // The launcher hands off to the real browser process and exits, so neither
-  // its lifetime nor its stderr is usable — the debug endpoint is published
-  // in <user-data-dir>/DevToolsActivePort instead (same as Selenium).
-  const portFile = path.join(profileDir, "DevToolsActivePort");
+  // Resolve a confinement-safe user-data-dir (Snap Chromium rejects dotdirs like ~/.devin-web).
+  const dir = resolveProfileDir(exe);
+  const portFile = path.join(dir, "DevToolsActivePort");
   if (!(await adopt(portFile))) {
-    await killStale();
+    await killStale(dir);
     try { fs.rmSync(portFile, { force: true }); } catch { /* absent */ }
-    spawn(exe, [
+    const args = [
       "--remote-debugging-port=0",
-      `--user-data-dir=${profileDir}`,
+      "--remote-allow-origins=*",
+      `--user-data-dir=${dir}`,
       "--no-first-run",
       "--no-default-browser-check",
       "--disable-session-crashed-bubble",
       "--hide-crash-restore-bubble",
-      "--start-maximized",
+      "--disable-dev-shm-usage",
+      "--window-size=1280,800",
       url,
-    ], { stdio: "ignore", windowsHide: false }).on("error", () => { /* covered by the poll below */ });
+    ];
+    let stderrTail = "";
+    let exitedCode: number | null = null;
+    const child = spawn(exe, args, {
+      stdio: ["ignore", "ignore", "pipe"],
+      windowsHide: false,
+      env: process.platform === "linux"
+        ? { ...process.env, DISPLAY: process.env.DISPLAY || ":0", XAUTHORITY: process.env.XAUTHORITY || path.join(os.homedir(), ".Xauthority") }
+        : process.env,
+    });
+    child.stderr?.on("data", (d: Buffer) => {
+      stderrTail = (stderrTail + d.toString("utf8")).slice(-500);
+    });
+    child.on("exit", (code) => { exitedCode = code ?? 1; });
+    child.on("error", (err) => { stderrTail = (stderrTail + " " + err.message).slice(-500); exitedCode = 1; });
     httpPort = 0;
     browserWsPath = "";
     for (let i = 0; i < 60 && !httpPort; i++) {
@@ -217,9 +273,16 @@ async function launch(url: string): Promise<void> {
         const port = Number(portS);
         if (port > 0 && wsPath) { httpPort = port; browserWsPath = wsPath; }
       } catch { /* not written yet */ }
+      if (!httpPort && exitedCode !== null && i >= 2) {
+        const detail = stderrTail.trim();
+        throw new Error(detail ? `browser exited (${exitedCode}): ${detail}` : `browser exited early (${exitedCode})`);
+      }
       if (!httpPort) await new Promise((r) => setTimeout(r, 250));
     }
-    if (!httpPort) throw new Error("devtools endpoint never came up");
+    if (!httpPort) {
+      const detail = stderrTail.trim();
+      throw new Error(detail ? `devtools endpoint never came up: ${detail}` : "devtools endpoint never came up");
+    }
   }
   await attachPage();
 }
@@ -283,6 +346,34 @@ async function onClientMsg(o: Record<string, unknown>): Promise<void> {
         await page.send("Page.navigate", { url });
       }
       break;
+    case "back":
+    case "forward": {
+      const hist = await page.send("Page.getNavigationHistory") as { currentIndex?: number; entries?: { id: number }[] };
+      const idx = (hist.currentIndex ?? 0) + (t === "back" ? -1 : 1);
+      const entry = hist.entries?.[idx];
+      if (entry) await page.send("Page.navigateToHistoryEntry", { entryId: entry.id });
+      break;
+    }
+    case "reload":
+      await page.send("Page.reload", {});
+      break;
+    case "resize": {
+      const w = Math.max(360, Math.min(1920, Math.round(Number(o.w) || 0)));
+      const h = Math.max(300, Math.min(1200, Math.round(Number(o.h) || 0)));
+      if (Math.abs(w - castW) < 16 && Math.abs(h - castH) < 16) break;
+      castW = w;
+      castH = h;
+      await page.send("Emulation.setDeviceMetricsOverride", {
+        width: castW, height: castH, deviceScaleFactor: 1, mobile: false,
+      }).catch(() => { /* ignore */ });
+      if (screencasting) {
+        await page.send("Page.stopScreencast").catch(() => { /* ignore */ });
+        await page.send("Page.startScreencast", {
+          format: "jpeg", quality: 65, maxWidth: castW, maxHeight: castH, everyNthFrame: 1,
+        }).catch(() => { screencasting = false; });
+      }
+      break;
+    }
     case "mouse":
       await page.send("Input.dispatchMouseEvent", {
         type: String(o.type ?? "mouseMoved"),

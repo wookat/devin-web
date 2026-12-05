@@ -110,8 +110,8 @@ export default function BeardBand({ band, chin, children, className, wrapClassNa
                   : cn(
                       'overflow-hidden rounded-[20px] border p-3',
                       open
-                        ? 'border-transparent bg-card shadow-shadow-L2 dark:bg-elevated-transparent'
-                        : 'border-border bg-card',
+                        ? 'border-transparent bg-elevated shadow-shadow-L2 dark:bg-elevated-transparent'
+                        : 'border-border bg-elevated shadow-shadow-L1',
                     ),
                 className,
               )}

@@ -102,6 +102,8 @@
     "uploadAtt": "Upload attachment",
     "sessionMode": "Session mode",
     "mode": "Mode",
+    "ctxAria": "Context usage: {{pct}}%",
+    "ctxTip": "{{pct}}% ({{used}} / {{size}}) context used",
     "stopDevin": "Stop Devin",
     "moreSend": "More send options",
     "editMsg": "Edit message",
@@ -843,7 +845,17 @@
     "exitFull": "Exit fullscreen",
     "full": "Fullscreen",
     "browserAlt": "browser",
-    "desktopAlt": "host desktop"
+    "desktopAlt": "host desktop",
+    "connectingDesktop": "Connecting to host desktop…",
+    "desktopErr": "Unable to load host desktop stream. Check X11 display or retry.",
+    "retry": "Retry",
+    "quality": "Quality",
+    "back": "Back",
+    "forward": "Forward",
+    "reload": "Reload page",
+    "starting": "Starting built-in browser…",
+    "openComputer": "Open Computer panel",
+    "hideComputer": "Hide Computer panel"
   },
   "ws": {
     "loadingEditor": "Loading editor…",
@@ -1338,7 +1350,10 @@
     "activeSessions": "Active sessions",
     "inactiveSessions": "Inactive sessions",
     "closeSb": "Close sidebar",
-    "searchTitle": "Search (Ctrl+K)"
+    "searchTitle": "Search (Ctrl+K)",
+    "more": "More",
+    "settings": "Settings",
+    "home": "Home"
   },
   "set": {
     "addFail": "Add failed: token must start with devin-session-token",

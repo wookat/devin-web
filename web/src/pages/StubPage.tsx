@@ -1,3 +1,4 @@
+import { cn } from '@/lib/utils'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
@@ -31,7 +32,7 @@ export default function StubPage({ surface }: { surface: keyof typeof SURFACES }
   const S = SURFACES[surface]
   const Icon = S.icon
   return (
-    <div className="flex h-screen bg-background text-foreground">
+    <div className="flex h-dvh overflow-hidden bg-layout-ground text-foreground md:py-1.5 md:pr-1.5">
       <AppSidebar
         open={sideOpen}
         onToggle={setSideOpen}
@@ -41,12 +42,12 @@ export default function StubPage({ surface }: { surface: keyof typeof SURFACES }
         onOpen={(s) => navigate(`/admin/${s.devin_id}`)}
         onRefresh={() => void adminFetch<{ sessions: MirrorTreeSession[] }>('/api/admin/mirror/sessions').then((r) => setTree(r.sessions ?? [])).catch(() => {})}
       />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className={cn('flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:border-y md:border-r md:border-black/[0.06] dark:md:border-white/[0.08]', sideOpen ? 'md:rounded-r-[8px]' : 'md:rounded-[8px] md:border-l')}>
         <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border-secondary px-2 pr-[7px]">
           {!sideOpen && (
             <button
               onClick={() => setSideOpen(true)}
-              className="flex size-7 shrink-0 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-tint-secondary hover:text-foreground"
+              className="flex size-7 shrink-0 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-tint-secondary hover:text-foreground md:hidden"
               aria-label={t('sp.expandSb')}
               title={t('sp.expandSb')}
             >

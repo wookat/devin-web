@@ -7,7 +7,7 @@ import { OExpand } from '../../components/officialIcons'
 import { adminFetch, type AdminSession } from '@/lib/api'
 import { type ViewerCaps } from '@/lib/viewer'
 import { PrStateIcon } from '@/components/PrCards'
-import { PanelHideTabsIcon } from '@/components/panelTabIcons'
+import { PanelComputerIcon, PanelHideTabsIcon } from '@/components/panelTabIcons'
 import { cn } from '@/lib/utils'
 import { type MirrorTreeSession } from './treeCache'
 import { type SessionDetail } from './pageBits'
@@ -16,7 +16,7 @@ import { SessionMenu } from './SessionMenu'
 /* Session header row — title, parent link, PR chip (with its fixed-position
  * portal menu), platform/cwd/work-time chips, the gear menu and the
  * show-panel button. Owns the PR-chip menu state cluster. */
-function HeaderBar({ isVisitor, sidebar, setPeek, setSidebar, detail, isDraft, current, caps, openPr, workSecs, id, isSub, isDevinSession, treeNode, folderOrder, userMsgCount, reloadDetail, loadTree, onControlMsg, effShowPanel, setShowPanel }: {
+function HeaderBar({ isVisitor, sidebar, setPeek, setSidebar, detail, isDraft, current, caps, openPr, workSecs, id, isSub, isDevinSession, treeNode, folderOrder, userMsgCount, reloadDetail, loadTree, onControlMsg, effShowPanel, setShowPanel, panel, openTab }: {
   isVisitor: boolean
   sidebar: boolean
   setPeek: (v: boolean) => void
@@ -38,6 +38,8 @@ function HeaderBar({ isVisitor, sidebar, setPeek, setSidebar, detail, isDraft, c
   onControlMsg: (msg: string) => void
   effShowPanel: boolean
   setShowPanel: (v: boolean | ((p: boolean) => boolean)) => void
+  panel: string
+  openTab: (k: 'computer') => void
 }) {
   const { t } = useTranslation()
   const nav = useNavigate()
@@ -85,14 +87,30 @@ function HeaderBar({ isVisitor, sidebar, setPeek, setSidebar, detail, isDraft, c
     if (platform === 'windows' || platform === 'win') return 'Windows'
     return null
   }, [detail?.session.platform])
+  if (isDraft) {
+    return (
+      <header className="flex h-[44px] flex-shrink-0 items-center justify-between px-3 py-2 md:hidden">
+        {!isVisitor && !sidebar && (
+          <button
+            data-slot="sidebar-trigger"
+            onClick={() => { setPeek(false); setSidebar(true) }}
+            className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-tint-secondary hover:text-foreground"
+            aria-label={t('sp.expandSb')}
+          >
+            <OExpand size={16} />
+          </button>
+        )}
+      </header>
+    )
+  }
   return (
-    <header className="flex h-11 flex-shrink-0 items-center justify-between overflow-hidden border-b border-transparent p-2 pr-[7px]">
+    <header className="flex h-[44px] flex-shrink-0 items-center justify-between overflow-hidden border-b border-transparent px-3 py-2">
       <div className="flex min-w-0 flex-1 items-center gap-2">
       {!isVisitor && !sidebar && (
         <button
           data-slot="sidebar-trigger"
           onClick={() => { setPeek(false); setSidebar(true) }}
-          className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:bg-accent focus-visible:text-foreground"
+          className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-tint-secondary hover:text-foreground md:hidden"
           aria-label={t('sp.expandSb')}
         >
           <OExpand size={16} />
@@ -180,7 +198,7 @@ function HeaderBar({ isVisitor, sidebar, setPeek, setSidebar, detail, isDraft, c
       {!isVisitor && detail?.session.cwd && (
         <span
           title={detail.session.cwd}
-          className="flex h-5 min-w-0 max-w-[280px] items-center gap-1 overflow-hidden truncate whitespace-nowrap rounded-[6px] px-1.5 font-mono text-[11px] leading-4 text-muted-foreground [background:var(--muted)] max-md:hidden"
+          className="flex h-5 min-w-0 max-w-[260px] items-center gap-1 overflow-hidden truncate whitespace-nowrap rounded-[6px] px-1.5 font-mono text-[11px] leading-4 text-muted-foreground hover:bg-muted max-md:hidden"
         >
           <FolderOpen size={11} className="shrink-0" />
           <span className="min-w-0 truncate" style={{ direction: 'rtl', textAlign: 'left' }}>{detail.session.cwd}</span>
@@ -191,12 +209,28 @@ function HeaderBar({ isVisitor, sidebar, setPeek, setSidebar, detail, isDraft, c
       {!isVisitor && (
       <SessionMenu detail={detail} id={id} isSub={isSub} isDevinSession={isDevinSession} current={current} treeNode={treeNode} folderOrder={folderOrder} userMsgCount={userMsgCount} reloadDetail={reloadDetail} loadTree={loadTree} onControlMsg={onControlMsg} workSecs={workSecs} />
       )}
+      {!isDraft && !isVisitor && (
+        <button
+          type="button"
+          onClick={() => (effShowPanel && panel === 'computer') ? setShowPanel(false) : openTab('computer')}
+          aria-label={(effShowPanel && panel === 'computer') ? t('live.hideComputer') : t('live.openComputer')}
+          title={(effShowPanel && panel === 'computer') ? t('live.hideComputer') : t('live.openComputer')}
+          className={cn(
+            'flex size-7 cursor-pointer items-center justify-center rounded-[6px] transition-colors',
+            effShowPanel && panel === 'computer'
+              ? 'bg-tint-secondary text-foreground'
+              : 'text-muted-foreground hover:bg-tint-secondary hover:text-foreground',
+          )}
+        >
+          <PanelComputerIcon size={17} />
+        </button>
+      )}
       {!effShowPanel && !isDraft && (
         <button
           onClick={() => setShowPanel(true)}
           aria-label={t('tabs.showPanel')}
           title={t('tabs.showPanel')}
-          className="flex size-7 cursor-pointer items-center justify-center rounded-[6px] text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="flex size-7 cursor-pointer items-center justify-center rounded-[6px] text-muted-foreground hover:bg-tint-secondary hover:text-foreground"
         >
           <PanelHideTabsIcon size={18} />
         </button>
@@ -270,7 +304,7 @@ function TitleDropdown({ isDraft, title, parentId, parentTitle, kids, onNav }: {
         onClick={() => !isDraft && setOpen((v) => !v)}
         onDoubleClick={() => { if (!isDraft) { setDraft(title); setEditing(true) } }}
         title={isDraft ? undefined : t('menu.titleNavHint')}
-        className={cn('block min-w-0 max-w-full truncate text-left text-[13px] leading-[18px]', !isDraft && 'cursor-pointer rounded px-0.5 hover:bg-accent')}
+        className={cn('block min-w-0 max-w-full truncate text-left text-[13.5px] font-medium leading-[18px] text-foreground', !isDraft && 'cursor-pointer rounded px-1 py-0.5 hover:bg-accent')}
       >
         {isDraft ? t('menu.newSession') : title}
       </button>

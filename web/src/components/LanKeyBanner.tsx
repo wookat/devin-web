@@ -22,7 +22,7 @@ export default function LanKeyBanner() {
   }, [])
   if (!show) return null
   return (
-    <div className="fixed bottom-4 left-1/2 z-[70] flex w-[min(92vw,560px)] -translate-x-1/2 items-start gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 shadow-lg backdrop-blur">
+    <div className="fixed bottom-3 right-3 z-[70] flex w-[min(92vw,360px)] items-start gap-2.5 rounded-[10px] border border-amber-500/35 bg-card/95 px-3.5 py-2.5 shadow-lg backdrop-blur-md">
       <ShieldAlert size={18} className="mt-0.5 shrink-0 text-amber-500" />
       <div className="min-w-0 flex-1 text-[12.5px] leading-[18px]">
         <div className="font-medium text-amber-600 dark:text-amber-400">{t('lanOpen.title')}</div>

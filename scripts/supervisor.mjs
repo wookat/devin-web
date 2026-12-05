@@ -171,21 +171,20 @@ setInterval(() => {
         }).catch((e) => log(`foreign-sweep probe: ${e.message}`)).finally(() => { sweeping = false; });
       return;
     }
-    // POSIX: /proc — VmSize for commit-ish, Committed_AS vs CommitLimit for the
-    // system view. `devin` process name match keeps non-agent devin binaries
-    // eligible too — same leak signature, same verdict.
+    // POSIX: /proc — VmRSS / MemAvailable avoids Linux overcommit false positives
+    // where Committed_AS exceeds CommitLimit despite ample free RAM.
     try {
       const mi = fs.readFileSync("/proc/meminfo", "utf8");
-      const ca = Number(mi.match(/Committed_AS:\s+(\d+)/)?.[1]);
-      const cl = Number(mi.match(/CommitLimit:\s+(\d+)/)?.[1]);
-      execFile("ps", ["-eo", "pid=,comm=,vsz="], { timeout: 15000 }, (e, out) => {
+      const avail = Number(mi.match(/MemAvailable:\s+(\d+)/)?.[1]);
+      const availMb = avail ? Math.round(avail / 1024) : null;
+      execFile("ps", ["-eo", "pid=,comm=,rss="], { timeout: 15000 }, (e, out) => {
         if (e) return;
         const rows = String(out).split("\n").map((l) => l.trim().match(/^(\d+)\s+(\S+)\s+(\d+)$/))
           .filter((m) => m && /devin/i.test(m[2])).map((m) => ({ pid: Number(m[1]), mb: Math.round(Number(m[3]) / 1024) }));
-        for (const p of rows) if (p.mb > maxMb) killPid(p.pid, `vsize ${p.mb}MB > ${maxMb}MB cap`);
-        if (ca && cl && (cl - ca) / 1024 < emergencyMb) {
+        for (const p of rows) if (p.mb > maxMb) killPid(p.pid, `rss ${p.mb}MB > ${maxMb}MB cap`);
+        if (availMb != null && availMb < emergencyMb) {
           const big = rows.filter((p) => p.mb > 2048).sort((a, b) => b.mb - a.mb)[0];
-          if (big) killPid(big.pid, `system emergency: free commit ${Math.round((cl - ca) / 1024)}MB, fattest devin ${big.mb}MB`);
+          if (big) killPid(big.pid, `system emergency: MemAvailable ${availMb}MB < ${emergencyMb}MB, fattest devin ${big.mb}MB`);
         }
       });
     } catch { /* no /proc */ }
@@ -418,11 +417,18 @@ function badGateway(res) {
 
 function proxy(req, res) {
   if (!child || state === "down" || state === "restarting") { badGateway(res); return; }
+  let upRes = null;
   const up = http.request({
     host: BACK_HOST, port: BACK_PORT, path: req.url, method: req.method,
     headers: { ...req.headers, "x-forwarded-for": req.socket.remoteAddress },
     timeout: 0,
   }, (ures) => {
+    upRes = ures;
+    if (res.destroyed || res.writableEnded) {
+      ures.destroy();
+      up.destroy();
+      return;
+    }
     res.writeHead(ures.statusCode ?? 502, ures.headers);
     ures.pipe(res);
     ures.on("error", () => res.destroy());
@@ -430,6 +436,12 @@ function proxy(req, res) {
   up.on("error", () => badGateway(res));
   req.pipe(up);
   req.on("error", () => up.destroy());
+  res.on("close", () => {
+    if (!res.writableEnded) {
+      upRes?.destroy();
+      up.destroy();
+    }
+  });
 }
 
 const server = http.createServer((req, res) => {

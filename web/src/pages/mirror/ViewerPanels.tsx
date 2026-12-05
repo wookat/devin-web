@@ -28,31 +28,28 @@ function BotMark() {
 /** Official participant header (sampled 2026-08-31): baseline row of
  *  14px/500 name + 12px secondary clock, gap 5px, with the avatar in the left gutter. */
 function ParticipantHeader({ kind, name, ts }: { kind: 'devin' | 'user'; name?: string; ts: string }) {
-  const { t } = useTranslation()
   const displayName = kind === 'devin' ? 'Devin' : name || 'User'
   const isBot = kind === 'user' && /\bbot\b$/i.test(displayName)
   let h = 0
   for (const ch of displayName) h = (h * 31 + (ch.codePointAt(0) ?? 0)) >>> 0
   return (
-    <>
-      <div className="flex select-none items-baseline gap-[5px]">
-      <span className="text-[14px] font-medium leading-[20px] text-foreground">{displayName}</span>
-      <span className="shrink-0 select-none text-[12px] leading-[16px] text-muted-foreground">{headerClock(ts)}</span>
-      </div>
-      <span role="img" aria-label={displayName} className="absolute left-[-44px] top-[3px] flex h-[32px] w-[32px] select-none items-center justify-center rounded-full">
+    <div className="flex select-none items-center gap-1.5">
+      <span role="img" aria-label={displayName} className="flex size-5 shrink-0 select-none items-center justify-center rounded-full">
         {kind === 'devin' ? (
-          <span className="flex size-7 items-center justify-center rounded-[6px] bg-bg-accent-neutral"><DwMark size={20} /></span>
+          <span className="flex size-5 items-center justify-center rounded-[5px] bg-bg-accent-neutral"><DwMark size={13} /></span>
         ) : isBot ? (
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-tint-secondary">
+          <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-tint-secondary">
             <BotMark />
           </span>
         ) : (
-          <span className={cn('flex size-7 items-center justify-center rounded-full text-[11px] font-semibold leading-none text-white', AVATAR_HUES[h % AVATAR_HUES.length])}>
+          <span className={cn('flex size-5 items-center justify-center rounded-full text-[10px] font-semibold leading-none text-white', AVATAR_HUES[h % AVATAR_HUES.length])}>
             {displayName.trim().charAt(0).toUpperCase()}
           </span>
         )}
       </span>
-    </>
+      <span className="text-[13px] font-medium leading-[18px] text-foreground">{displayName}</span>
+      <span className="shrink-0 select-none text-[12px] leading-[16px] text-muted-foreground">{headerClock(ts)}</span>
+    </div>
   )
 }
 
@@ -125,9 +122,27 @@ function FileViewerPanel({ href: href0, name, initialRaw, versions }: { href: st
           )}
         </div>
       )}
-      {/* Official file header bar: name left, View code / Copy content / Copy link / Download right */}
-      <div className="sticky top-0 z-10 flex h-[42px] shrink-0 items-center gap-1.5 border-b border-border bg-card px-2 pl-4">
-        <span className="min-w-0 flex-1 truncate text-[13px] text-foreground">{name}</span>
+      {/* Official file header bar: breadcrumbs left, View code / Copy content / Copy link / Download right */}
+      <div className="sticky top-0 z-10 flex h-[40px] shrink-0 items-center gap-1.5 border-b border-border/70 bg-card px-2 pl-3.5">
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden text-[12.5px]">
+          {(() => {
+            let rawPath = ''
+            try { rawPath = new URL(href, window.location.origin).searchParams.get('path') || '' } catch { /* ignore */ }
+            const segs = (rawPath || name).replace(/^\/+/, '').split('/').filter(Boolean)
+            const shown = segs.length > 4 ? ['…', ...segs.slice(-3)] : segs
+            return shown.map((seg, i) => {
+              const last = i === shown.length - 1
+              return (
+                <span key={`${i}-${seg}`} className="flex min-w-0 items-center gap-1">
+                  {i > 0 && <span className="shrink-0 text-muted-foreground/50">›</span>}
+                  <span className={cn('truncate', last ? 'font-medium text-foreground' : 'text-muted-foreground')} title={rawPath || name}>
+                    {seg}
+                  </span>
+                </span>
+              )
+            })
+          })()}
+        </div>
         <div className="flex shrink-0 items-center gap-px">
           {isMd && (
             <button aria-label={raw ? t('vp.previewMd') : t('vp.viewCode')} title={raw ? t('vp.previewMd') : t('vp.viewCode')} onClick={() => setRaw(!raw)} className={cn(abtn, raw && 'bg-accent text-foreground')}>

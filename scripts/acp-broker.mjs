@@ -389,14 +389,13 @@ async function measureCommit(pids) {
   } else {
     try {
       const mi = fs.readFileSync("/proc/meminfo", "utf8");
-      const ca = Number(mi.match(/Committed_AS:\s+(\d+)/)?.[1]);
-      const cl = Number(mi.match(/CommitLimit:\s+(\d+)/)?.[1]);
-      if (ca && cl) sysFreeMB = Math.round((cl - ca) / 1024);
+      const avail = Number(mi.match(/MemAvailable:\s+(\d+)/)?.[1]);
+      if (avail) sysFreeMB = Math.round(avail / 1024);
     } catch { /* no /proc */ }
     for (const pid of pids) {
       try {
         const st = fs.readFileSync(`/proc/${pid}/status`, "utf8");
-        const v = Number(st.match(/VmSize:\s+(\d+)/)?.[1]);
+        const v = Number(st.match(/VmRSS:\s+(\d+)/)?.[1]);
         if (v) procs.set(pid, Math.round(v / 1024));
       } catch { /* dead between list and read */ }
     }

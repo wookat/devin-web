@@ -355,7 +355,7 @@ export default function SessionsPage() {
   )
 
   return (
-    <div className="flex h-screen bg-background text-foreground">
+    <div className="flex h-dvh overflow-hidden bg-layout-ground text-foreground md:py-1.5 md:pr-1.5">
       {/* ================= official sidebar replica (300px, same as AdminMirror) ================= */}
       {/* mobile scrim — official overlays the sidebar on a backdrop */}
       <AppSidebar
@@ -373,13 +373,13 @@ export default function SessionsPage() {
       {/* collapsed → PanelLeft trigger renders inside the main header */}
 
       {/* ================= main ================= */}
-      <main className="relative flex min-w-0 flex-1 flex-col">
+      <main className={cn('relative flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:border-y md:border-r md:border-black/[0.06] dark:md:border-white/[0.08]', sideOpen ? 'md:rounded-r-[8px]' : 'md:rounded-[8px] md:border-l')}>
         {/* header: official h-[44px] p-2 pr-[7px] border-b — Sessions | Search + Display */}
         <header className="flex h-11 shrink-0 select-none items-center gap-2 border-b border-border-secondary p-2 pr-[7px]">
           {!sideOpen && (
             <button
               onClick={() => setSideOpen(true)}
-              className={cn('flex size-7 shrink-0 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-tint-secondary hover:text-foreground', FOCUS_RING)}
+              className={cn('flex size-7 shrink-0 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-tint-secondary hover:text-foreground md:hidden', FOCUS_RING)}
               aria-label={t('sp.expandSb')}
               title={t('sp.expandSb')}
             >

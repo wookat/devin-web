@@ -57,7 +57,7 @@ function resolveDrop(over: Over | null, y: number, draggedId: string): ResolvedD
 }
 
 /** Official-style session tree: folders, Pinned, Recent, then the optional Archived group. */
-const SessionTree = memo(function SessionTree({ tree, archivedTree, activeDevinId, onOpen, onPrefetch, onRefresh, prefs, onPrefs, folderOrder, folderTotals, onLoadMore, loadingMore }: { tree: MirrorTreeSession[]; archivedTree?: MirrorTreeSession[]; activeDevinId: string; onOpen: (s: MirrorTreeSession) => void; onPrefetch?: (s: MirrorTreeSession) => void; onRefresh?: () => void; prefs: TreePrefs; onPrefs: (p: Partial<TreePrefs>) => void; folderOrder?: string[]; folderTotals?: Record<string, number>; onLoadMore?: () => void; loadingMore?: boolean }) {
+const SessionTree = memo(function SessionTree({ tree, archivedTree, activeDevinId, onOpen, onPrefetch, onRefresh, prefs, onPrefs, folderOrder, folderTotals, onLoadMore, loadingMore, headerActionsEl }: { tree: MirrorTreeSession[]; archivedTree?: MirrorTreeSession[]; activeDevinId: string; onOpen: (s: MirrorTreeSession) => void; onPrefetch?: (s: MirrorTreeSession) => void; onRefresh?: () => void; prefs: TreePrefs; onPrefs: (p: Partial<TreePrefs>) => void; folderOrder?: string[]; folderTotals?: Record<string, number>; onLoadMore?: () => void; loadingMore?: boolean; headerActionsEl?: HTMLElement | null }) {
   const { t } = useTranslation()
   const [closed, setClosed] = useState<Record<string, boolean>>(() => {
     try { return JSON.parse(localStorage.getItem('sidebar-collapsed-folders') || '{}') as Record<string, boolean> } catch { return {} }
@@ -220,7 +220,7 @@ const SessionTree = memo(function SessionTree({ tree, archivedTree, activeDevinI
   return (
     <div className="px-2 py-1">
       <DndContext sensors={sensors} autoScroll={false} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={onDragCancel}>
-      <TreeHeaderMenus prefs={prefs} onPrefs={onPrefs} tree={tree} folderNames={folderNames} folderAction={folderAction} />
+      <TreeHeaderMenus prefs={prefs} onPrefs={onPrefs} tree={tree} folderNames={folderNames} folderAction={folderAction} headerActionsEl={headerActionsEl} />
       {(previewOrder ?? folderNames).filter((name) => !prefs.hidden[name]).map((name) => <TreeSection key={name} name={name} items={groups.folders.get(name) ?? []} isFolder dropFolder={name} {...sectionShared} />)}
       {groups.pinned.length > 0 && !prefs.hidden['Pinned'] && <TreeSection name={t('tree.gPinned')} items={groups.pinned} icon={<OPin size={14} />} showCount dropPin sectionId="pinned" {...sectionShared} />}
       {groups.rest.length > 0 && !prefs.hidden['Recent'] && <TreeSection name={t('tree.gRecent')} items={groups.rest} icon={<Clock size={14} />} dropFolder={null} sectionId="recent" {...sectionShared} />}

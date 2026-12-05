@@ -344,5 +344,20 @@ export async function agentCheck(agent: AgentDef): Promise<AgentCheck> {
   return result;
 }
 
+/** Stale-while-revalidate variant for latency-sensitive surfaces
+ *  (composer-meta): any cached result — fresh OR stale — answers
+ *  immediately; staleness only triggers a background re-probe. Blocking on
+ *  a fresh `cmd --version` + `devin auth status` round in the request path
+ *  made the new-session picker wait seconds for data it already knew. The
+ *  never-probed cold path still checks live (boot pre-warm shrinks it). */
+export function agentCheckSWR(agent: AgentDef): Promise<AgentCheck> {
+  const cached = checkCache.get(agent.id);
+  if (cached) {
+    if (Date.now() - cached.at >= 30_000) void agentCheck(agent).catch(() => {});
+    return Promise.resolve(cached.result);
+  }
+  return agentCheck(agent);
+}
+
 export const devinCheck = () => agentCheck(agentById("devin"));
 export const agentsCheck = () => Promise.all(listAgents().map(agentCheck));

@@ -100,7 +100,8 @@ function TreeRowImpl({ s, depth, activeDevinId, folders, onOpen, onPrefetch, onR
   // Official rows are 30px one-line; rows with a subtitle line render 44px
   // two-line. Official line-2 shows status AND time ("Working · 2m ago"),
   // not either/or.
-  const subtitle = !compact && !propHidden?.['Status'] && enu === 'working' ? t('tree.working') : null
+  const crashed = s.status_enum === 'crashed' || s.status_enum === 'error'
+  const subtitle = !compact && !propHidden?.['Status'] ? (enu === 'working' ? t('tree.working') : crashed ? t('st.crashed') : null) : null
   const subTime = !compact && !propHidden?.['Last updated'] ? relTime(s.updated_at) : ''
   const allPrs = !propHidden?.['Pull requests'] ? (s.pull_requests || []) : []
   const prs = compact ? [] : allPrs
@@ -169,13 +170,15 @@ function TreeRowImpl({ s, depth, activeDevinId, folders, onOpen, onPrefetch, onR
         )}
         {/* official left icon cell: w-6 h-[18px], 16px status glyph; aligns to
             line-1 in two-line rows (self-start+mt-1), centered in 30px rows */}
-        <span className={cn('flex h-[18px] w-6 shrink-0 items-center justify-center text-muted-foreground', hasSub && 'self-start mt-1')}>
+        <span className={cn('flex h-[18px] w-5 shrink-0 items-center justify-center text-muted-foreground', hasSub && 'self-start mt-1')}>
           {enu === 'working' ? (
-            <svg aria-hidden="true" className="motion-safe:animate-spin text-text-green" width={16} height={16} viewBox="0 0 24 24" fill="none"><path d="M21 12C21 16.9706 16.9706 21 12 21C7.02944 21 3 16.9706 3 12C3 7.02944 7.02944 3 12 3C16.9706 3 21 7.02944 21 12Z" stroke="currentColor" strokeOpacity="0.3" strokeWidth="2" /><path d="M20.9451 13C20.4839 17.1716 17.1716 20.4839 13 20.9451" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+            <svg aria-hidden="true" className="motion-safe:animate-spin text-text-green" width={15} height={15} viewBox="0 0 24 24" fill="none"><path d="M21 12C21 16.9706 16.9706 21 12 21C7.02944 21 3 16.9706 3 12C3 7.02944 7.02944 3 12 3C16.9706 3 21 7.02944 21 12Z" stroke="currentColor" strokeOpacity="0.3" strokeWidth="2" /><path d="M20.9451 13C20.4839 17.1716 17.1716 20.4839 13 20.9451" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
           ) : s.status_enum === 'archived' ? (
-            <OArchive size={16} className="text-text-orange" />
+            <OArchive size={15} className="text-text-orange" />
+          ) : crashed ? (
+            <span className="size-1.5 rounded-full bg-red-500" />
           ) : (
-            <StatusDot status={enu} className="!h-2 !w-2" />
+            <span className="size-1.5 rounded-full bg-muted-foreground/35" />
           )}
         </span>
         {s.is_locked && !s.loaded_here && (
@@ -231,18 +234,18 @@ function TreeRowImpl({ s, depth, activeDevinId, folders, onOpen, onPrefetch, onR
               className="relative z-10 h-auto min-w-0 w-full select-text rounded-none border-none bg-transparent p-0 text-[13px] leading-[18px] text-foreground shadow-none outline-none placeholder:text-muted-foreground"
             />
           ) : (
-            <span className={cn('min-w-0 truncate text-[13px] leading-[18px]', s.is_unread ? 'font-semibold text-foreground' : 'text-foreground/90', s.resumable === false && 'text-muted-foreground')}>
+            <span className={cn('min-w-0 truncate text-[13px] leading-[18px]', s.is_unread ? 'font-semibold text-foreground' : 'font-medium text-foreground/90', s.resumable === false && 'text-muted-foreground')}>
               {s.title || s.devin_id}
             </span>
           )}
           {hasSub && (
-            <span className="flex min-w-0 items-center whitespace-nowrap text-[12px] leading-[16px] text-muted-foreground">
+            <span className="flex min-w-0 items-center whitespace-nowrap text-[11.5px] leading-[16px] text-muted-foreground/75">
               {s.resumable === false && (
                 <>
                   <span className="mr-1 shrink-0 rounded bg-muted px-1 text-[10px] leading-[15px]" title={t('tree.invalidTip')}>{t('tree.invalid')}</span>
                 </>
               )}
-              <span className="truncate">{[subtitle, subTime].filter(Boolean).join(' · ')}</span>
+              <span className={cn('truncate', crashed && 'text-red-500/90')}>{[subtitle, subTime].filter(Boolean).join(' · ')}</span>
               {prs.length > 0 && (
                 <>
                   <span className="mx-1 text-muted-foreground/60">·</span>

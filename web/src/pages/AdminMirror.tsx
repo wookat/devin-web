@@ -15,7 +15,8 @@ import { getTheme, setTheme, type Theme } from '@/lib/theme'
 import { type TimelineItem, workSeconds } from '@/components/Timeline'
 import { envSupersededMap } from '@/components/TimelineMerges'
 import { type ComposerEditorHandle } from '@/components/ComposerEditor'
-import DwMark from '@/components/DwMark'
+import DwMark, { DwWordmark } from '@/components/DwMark'
+import { PanelChangesIcon, PanelComputerIcon, PanelEditorIcon, PanelProgressIcon, PanelShellIcon } from '@/components/panelTabIcons'
 import { type QuoteAttachment } from '../../shared/quotes'
 import { cn } from '@/lib/utils'
 import { type MirrorTreeSession } from './mirror/treeCache'
@@ -370,7 +371,7 @@ export default function AdminMirrorPage() {
   useEffect(() => {
     if (!isDraft || isVisitor) return
     const cachedCfg = lastCfgByAgent.get(draftAgent)
-    if (cachedCfg) { setLocalCfg(cachedCfg); setCfgFetched(true); return }
+    if (cachedCfg && (cachedCfg.model != null || (!!draftAgent && draftAgent !== 'devin'))) { setLocalCfg(cachedCfg); setCfgFetched(true); return }
     void adminFetch<ComposerMetaT>(`/api/admin/composer-meta?agent=${draftAgent ?? ""}`)
       .then((m) => {
         setComposerMeta((prev) => prev ?? m)
@@ -397,7 +398,9 @@ export default function AdminMirrorPage() {
           }
         }
         lastSeenLocalCfg = cfg
-        lastCfgByAgent.set(draftAgent, cfg)
+        if (cfg.model != null || (!!draftAgent && draftAgent !== 'devin')) {
+          lastCfgByAgent.set(draftAgent, cfg)
+        }
         setLocalCfg(cfg)
         setCfgFetched(true)
       })
@@ -2421,7 +2424,7 @@ const groups = useMemo(() => groupItems(allItems, sessionWorking), [allItems, se
   )
 
   return (
-    <div ref={rootRef} className="relative flex h-dvh overflow-hidden bg-background" style={{ '--dw-rpct': String(dragPct.current ?? rightPct), '--dw-left-w': `${dragLeftW.current ?? leftW}px` } as React.CSSProperties}>
+    <div ref={rootRef} className={cn("relative flex h-dvh overflow-hidden bg-layout-ground md:py-1.5 md:pr-1.5", isVisitor && "md:pl-1.5")} style={{ '--dw-rpct': String(dragPct.current ?? rightPct), '--dw-left-w': `${dragLeftW.current ?? leftW}px` } as React.CSSProperties}>
 
       {/* left: session list (administrator only; visitors have no session tree) */}
       <SidebarRail
@@ -2461,6 +2464,7 @@ const groups = useMemo(() => groupItems(allItems, sessionWorking), [allItems, se
         />
       )}
 
+      <div className={cn("relative flex min-w-0 flex-1 overflow-hidden bg-background md:border-y md:border-r md:border-black/[0.06] dark:md:border-white/[0.08]", !isVisitor && sidebar ? "md:rounded-r-[8px]" : "md:rounded-[8px] md:border-l")}>
       {/* center: timeline (hidden while the tabs panel is in full width) */}
       <div
         className={cn('relative flex min-w-0 flex-1 flex-col', effShowPanel && !fullWidth && 'md:basis-0', fullWidth && effShowPanel && 'max-md:flex md:hidden')}
@@ -2523,15 +2527,16 @@ const groups = useMemo(() => groupItems(allItems, sessionWorking), [allItems, se
           onControlMsg={setControlMsg}
           effShowPanel={effShowPanel}
           setShowPanel={setShowPanel}
+          panel={panel}
+          openTab={openTab}
         />
 
         {isDraft && loaded && (
           // Desktop New-Space parity: centered column = watermark + tip card
           // stacked directly on the composer (mt-auto/mb-auto halves the free
           // space); controls + Recent projects sit below the composer.
-          <div className="mx-auto mt-auto flex w-full max-w-[692px] flex-col items-center gap-2 px-6 text-center">
-            <DwMark size={48} className="text-foreground/15" />
-            <p className="mt-2 text-[17px] font-medium leading-[26px] text-foreground">{t('menu.newSession')}</p>
+          <div className="home-hero-header mx-auto mt-auto flex w-full max-w-[700px] flex-col items-center gap-2.5 px-6 pb-4 text-center">
+            <DwWordmark height={22} className="text-foreground" />
             <p className="text-[13px] leading-[18px] text-muted-foreground">
               {t('menu.draftHint')}{draftFolder ? t('menu.draftHintFolder', { folder: draftFolder }) : ''}
             </p>
@@ -2757,6 +2762,30 @@ const groups = useMemo(() => groupItems(allItems, sessionWorking), [allItems, se
         )}
       </div>
 
+      {/* right (collapsed): official floating right-edge quick-switch stack */}
+      {!effShowPanel && !isDraft && !isVisitor && (
+        <div className="pointer-events-auto absolute right-2.5 top-[58px] z-30 hidden w-7 flex-col gap-0.5 md:flex" aria-label={t('tabs.showPanel')}>
+          {([
+            ['computer', t('tabs.computer'), PanelComputerIcon],
+            ['worklog', t('tabs.progress'), PanelProgressIcon],
+            ['changes', t('tabs.changes'), PanelChangesIcon],
+            ['editor', t('tabs.editor'), PanelEditorIcon],
+            ['shell', t('tabs.terminal'), PanelShellIcon],
+          ] as const).map(([key, label, Icon]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => openTab(key)}
+              title={label}
+              aria-label={label}
+              className="flex size-7 cursor-pointer items-center justify-center rounded-[6px] text-muted-foreground transition-colors hover:bg-tint-secondary hover:text-foreground"
+            >
+              <Icon size={16} />
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* right: panels */}
       {effShowPanel && !fullWidth && (
         <div
@@ -2769,11 +2798,12 @@ const groups = useMemo(() => groupItems(allItems, sessionWorking), [allItems, se
       {effShowPanel && (
         <aside
           className={cn(
-            'flex w-full shrink-0 flex-col border-l border-border bg-card/40 max-md:absolute max-md:inset-x-0 max-md:top-11 max-md:bottom-0 max-md:z-40 max-md:max-w-none max-md:bg-background',
+            'flex w-full shrink-0 flex-col border-l border-border-secondary bg-background max-md:absolute max-md:inset-x-0 max-md:top-11 max-md:bottom-0 max-md:z-40 max-md:max-w-none',
             fullWidth ? 'md:flex-1' : 'min-w-0 md:w-auto md:basis-0',
           )}
           style={!fullWidth && window.innerWidth >= 768 ? { flexGrow: 'var(--dw-rpct)' } : undefined}
         >
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
           <TabStrip
             isVisitor={isVisitor}
             caps={caps}
@@ -2839,8 +2869,10 @@ const groups = useMemo(() => groupItems(allItems, sessionWorking), [allItems, se
             panelPrs={panelPrs}
             openFileTab={openFileTab}
           />
+          </div>
         </aside>
       )}
+      </div>
       {revertConfirm && (
         <RevertDialog
           userMessageId={revertConfirm.userMessageId}

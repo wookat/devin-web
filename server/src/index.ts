@@ -660,6 +660,16 @@ httpServer.listen(PORT, HOST, async () => {
   // so without this every picker blanks until a lucky session reloads.
   setCfgCacheDir(store.dataDir);
   const adopted = adoptBrokerAcps(ctx).catch((e) => { console.error("[adopt]", e); });
+  // Boot pre-warm: fill the agentCheck cache and spawn the primary pooled
+  // acp NOW, staggered behind adoption (a surviving broker pool already
+  // seats the slot — get() then returns instantly). The first composer-meta
+  // or sessions/new hit used to pay the full spawn+handshake and every
+  // `cmd --version` probe inside the request path (~10s observed).
+  void agentsCheck().catch(() => {});
+  void Promise.resolve(adopted)
+    .then(() => new Promise((r) => setTimeout(r, 1500)))
+    .then(() => manager.get(primaryCwd))
+    .catch(() => { /* devin absent or still starting — lazy spawn path stays */ });
   // Auto-resume turns left open by a crashed/killed predecessor — gated by
   // the 会话自动继续 pref. Delayed so the acp pool settles first. Orphaned
   // acp children (SIGKILL/crash paths skip killAll) are swept FIRST so their

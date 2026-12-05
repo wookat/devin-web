@@ -4,6 +4,7 @@
 
 /* Design tokens sampled from app.devin.ai (computed styles), so the mirror matches the official look. */
 @theme {
+  --color-layout-ground: #ededed;
   --color-background: #fcfcfc;
   --color-foreground: #191919;
   --color-card: #ffffff;
@@ -24,6 +25,10 @@
   --color-text-orange: rgb(245 142 58);
   --color-text-red: rgb(245 59 58);
   --color-text-purple: rgb(149 108 222);
+  --color-purple: rgb(149 108 222);
+  --color-tint-purple: rgb(149 108 222 / 0.12);
+  --color-blue: rgb(51 125 244);
+  --color-text-blue: rgb(51 125 244);
   --color-accent-primary: rgb(49 124 255);
   /* Official splits accent: --bg-accent-primary (fills) vs --text-accent-primary
      (text/border). Equal in light (49 124 255); diverge in dark. */
@@ -61,6 +66,7 @@
   --color-elevated-wax: rgba(242, 242, 242, 0.96);
   --color-elevated-transparent: #ffffff;
   --shadow-shadow-L2: 0px 1px 3px 0px rgb(0 0 0 / 0.06), 0px 1px 2px 0px #0000000f;
+  --shadow-shadow-L3: 0px 10px 15px -3px rgba(0, 0, 0, 0.08), 0px 4px 6px -2px rgba(0, 0, 0, 0.04);
 }
 
 @layer base { :root { --text-accent-primary: 49 124 255; } }
@@ -68,6 +74,7 @@
 /* Dark palette sampled from app.devin.ai with theme=dark (computed styles). */
 @layer base {
   .dark {
+    --color-layout-ground: #0f0f0f;
     --color-background: #141414;
     --color-foreground: rgba(255, 255, 255, 0.9);
     --color-card: #1f1f1f;
@@ -85,7 +92,11 @@
     --color-text-green: rgb(0 236 126);
     --color-text-orange: rgb(245 142 58);
     --color-text-red: rgb(245 59 58);
-    --color-text-purple: rgb(149 108 222);
+    --color-text-purple: rgb(176 144 238);
+    --color-purple: rgb(176 144 238);
+    --color-tint-purple: rgb(149 108 222 / 0.16);
+    --color-blue: rgb(73 176 255);
+    --color-text-blue: rgb(73 176 255);
     --color-accent-primary: rgb(73 176 255);
     --color-accent-fill: rgb(68 137 255);
     --color-bg-accent-neutral: rgb(249 249 249);
@@ -143,7 +154,7 @@
 }
 
 html, body, #root { height: 100%; }
-body { @apply bg-background text-foreground antialiased; font-size: 14px; line-height: 20px; }
+body { @apply bg-background text-foreground antialiased; font-size: 14px; line-height: 22px; }
 .composer-editor { letter-spacing: -0.07px; border-radius: 4px; }
 .composer-editor:empty::before {
   position: absolute;
@@ -158,7 +169,8 @@ body { @apply bg-background text-foreground antialiased; font-size: 14px; line-h
    border-l-2 px-2.5 py-1.5 my-4; hr 1px my-4; tables → MdTable.tsx). */
 .prose-chat > :first-child { margin-top: 0 !important; }
 .prose-chat > :last-child { margin-bottom: 0 !important; }
-.prose-chat p { margin: 8px 0 0; }
+.prose-chat { font-size: 14px; line-height: 23px; }
+.prose-chat p { margin: 10px 0 0; }
 .prose-chat ul, .prose-chat ol { margin: 8px 0 0; padding-left: 28px; }
 .prose-chat ul { list-style-type: disc; }
 .prose-chat ol { list-style-type: decimal; }
@@ -184,9 +196,9 @@ body { @apply bg-background text-foreground antialiased; font-size: 14px; line-h
 .prose-chat a:hover { color: rgb(13, 133, 185); }
 .dark .prose-chat a { color: rgba(88, 166, 255, 0.9); }
 .prose-chat code:not(pre code) {
-  @apply rounded-[4px] bg-tint-secondary px-[3px] font-mono text-[13px] font-normal;
+  @apply rounded-[5px] bg-black/[0.05] px-1.5 py-[1px] font-mono text-[12.5px] font-normal;
 }
-.dark .prose-chat code:not(pre code) { @apply bg-white/10; }
+.dark .prose-chat code:not(pre code) { @apply bg-white/[0.09]; }
 .prose-chat blockquote {
   @apply my-4 border-l-2 border-foreground/[0.08] px-2.5 py-1.5;
 }

@@ -16,6 +16,22 @@ import { type DraftQuote } from './ComposerFooter'
 
 type LocalCfgGroup = NonNullable<LocalCfg['options']>[number]
 
+/** Official context ring (bundle-verbatim): svg 16 viewBox, r=6 stroke=2,
+ *  -rotate-90, track = same stroke at opacity-20, fill = dashoffset C(1−p)
+ *  with round linecap. C = 2π·6 ≈ 37.699. */
+const CTX_CIRC = 2 * Math.PI * 6
+function CtxRing({ pct, className }: { pct: number; className?: string }) {
+  const p = Math.min(100, Math.max(0, pct))
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" className={cn('-rotate-90', className)}>
+      <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="2" className="opacity-20" />
+      <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="2" strokeDasharray={CTX_CIRC} strokeDashoffset={CTX_CIRC - (p / 100) * CTX_CIRC} strokeLinecap="round" />
+    </svg>
+  )
+}
+/** Official compact counts ("186K / 262K") — en compact, 0 fraction digits. */
+const ctxCompact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 0 })
+
 /** Official toolbar row (sampled live 2026-09-01): min-h-7, 28px round icon buttons with 18px
  *  glyphs, mode pill h-7 rounded-full 1px border px-1.5 13/18, right cluster gap-1 with mic +
  *  a rounded-full foreground send group (opacity .5 when disabled) whose ⌄ split segment only
@@ -91,6 +107,10 @@ function ComposerToolbar({ isVisitor, caps, uploading, upload, isDraft, openMent
   }
   const modelBtnRef = useRef<HTMLButtonElement | null>(null)
   const sendOptBtnRef = useRef<HTMLButtonElement | null>(null)
+  // Context ring hover popover (official: IconButton + onMouseEnter/Leave
+  // driven Popover — portals like the pill menus since the group clips).
+  const [ctxHover, setCtxHover] = useState(false)
+  const ctxBtnRef = useRef<HTMLSpanElement | null>(null)
 
   // Official keyboard semantics (sampled live): menu container takes focus on
   // open; Up/Down cycle menuitems; Right on "Actions" opens the submenu and
@@ -282,9 +302,7 @@ function ComposerToolbar({ isVisitor, caps, uploading, upload, isDraft, openMent
                         )}
                         {pillTier >= 3 && detail?.session.context_usage?.used != null && detail.session.context_usage.size ? (
                           <div className="flex w-full select-none items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] leading-[18px] text-muted-foreground">
-                            <span className="inline-block h-1.5 w-8 shrink-0 overflow-hidden rounded-full bg-muted">
-                              <span className="block h-full rounded-full bg-emerald-500" style={{ width: `${Math.min(100, Math.round((detail.session.context_usage.used! / detail.session.context_usage.size!) * 100))}%` }} />
-                            </span>
+                            <CtxRing pct={(detail.session.context_usage.used! / detail.session.context_usage.size!) * 100} className="size-4 shrink-0" />
                             Context
                             <span className="ml-auto truncate text-[11px] text-muted-foreground">{detail.session.context_usage.used!.toLocaleString()}/{detail.session.context_usage.size!.toLocaleString()}</span>
                           </div>
@@ -383,26 +401,36 @@ function ComposerToolbar({ isVisitor, caps, uploading, upload, isDraft, openMent
                 </div>
               )}
               {!isVisitor && pillTier < 2 && modelPillEl(false)}
-              {/* Context window fill — latest root-chain usage_update. Collapses
-                  to the bare bar at tier≥1 and leaves the row at tier 3 (it then
-                  shows inside the "+" menu instead). */}
+              {/* Context ring — latest root-chain usage_update. Official
+                  look: an 18px circular progress ring after the model pill;
+                  hover pops "{pct}% ({used} / {size}) context used" above it
+                  (spinner prefix while a turn runs). Leaves the row at
+                  pillTier 3 — it then shows inside the "+" menu instead. */}
               {detail?.session.context_usage?.used != null && detail.session.context_usage.size && pillTier < 3 ? (() => {
                 const cu = detail.session.context_usage
                 const pctUse = Math.min(100, Math.round(((cu.used ?? 0) / cu.size!) * 100))
-                const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n))
                 return (
-                  <span
-                    className="inline-flex h-7 shrink-0 cursor-default items-center gap-1 rounded-full px-[6px] text-[11px] tabular-nums text-muted-foreground"
-                    title={t('visitor.contextTip', { used: cu.used!.toLocaleString(), size: cu.size!.toLocaleString(), pct: pctUse, input: cu.inputTokens?.toLocaleString() ?? '—', output: cu.outputTokens?.toLocaleString() ?? '—', cached: cu.cachedReadTokens?.toLocaleString() ?? '—' })}
-                  >
-                    <span className="inline-block h-1.5 w-8 overflow-hidden rounded-full bg-muted">
-                      <span
-                        className={`block h-full rounded-full ${pctUse > 85 ? 'bg-red-500' : pctUse > 60 ? 'bg-amber-500' : 'bg-emerald-500'}`}
-                        style={{ width: `${pctUse}%` }}
-                      />
+                  <>
+                    <span
+                      ref={ctxBtnRef}
+                      role="img"
+                      aria-label={t('composer.ctxAria', { pct: pctUse })}
+                      onMouseEnter={() => setCtxHover(true)}
+                      onMouseLeave={() => setCtxHover(false)}
+                      className="inline-flex size-7 shrink-0 cursor-default items-center justify-center rounded-full text-muted-foreground"
+                    >
+                      <CtxRing pct={pctUse} className="size-[18px]" />
                     </span>
-                    {pillTier < 1 && `${fmt(cu.used!)}/${fmt(cu.size!)}`}
-                  </span>
+                    {ctxHover && ctxBtnRef.current && createPortal(
+                      <div className="menu-in fixed z-50 whitespace-nowrap rounded-[10px] bg-white/[.94] px-2.5 py-1.5 text-popover-foreground shadow-[0_10px_15px_-3px_rgba(0,0,0,0.1),0_4px_6px_-2px_rgba(0,0,0,0.05)] outline outline-1 outline-black/[.08] backdrop-blur-[8px] dark:bg-[#1f1f1f]/[.94] dark:outline-white/[.04] dark:-outline-offset-1" style={pillMenu(ctxBtnRef.current, 260).style}>
+                        <div className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+                          {statusState.enum === 'working' && <Loader2 className="size-3.5 animate-spin" />}
+                          <span>{t('composer.ctxTip', { pct: pctUse, used: ctxCompact.format(cu.used!), size: ctxCompact.format(cu.size!) })}</span>
+                        </div>
+                      </div>,
+                      document.body,
+                    )}
+                  </>
                 )
               })() : null}
                 </div>

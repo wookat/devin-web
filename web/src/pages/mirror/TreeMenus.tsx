@@ -57,7 +57,7 @@ type HeaderMenuMode = 'main' | 'sort' | 'filter' | 'group' | 'propvis' | 'more' 
  *  actions. Sub-menus open as a stack of fixed panels beside the parent —
  *  pushMenu appends, hoverMenu swaps the panel at a depth, trimMenu/popMenu
  *  collapse it back. */
-function TreeHeaderMenus({ prefs, onPrefs, tree, folderNames, folderAction }: { prefs: TreePrefs; onPrefs: (p: Partial<TreePrefs>) => void; tree: MirrorTreeSession[]; folderNames: string[]; folderAction: (path: string, payload: Record<string, unknown>) => Promise<void> }) {
+function TreeHeaderMenus({ prefs, onPrefs, tree, folderNames, folderAction, headerActionsEl }: { prefs: TreePrefs; onPrefs: (p: Partial<TreePrefs>) => void; tree: MirrorTreeSession[]; folderNames: string[]; folderAction: (path: string, payload: Record<string, unknown>) => Promise<void>; headerActionsEl?: HTMLElement | null }) {
   const { t } = useTranslation()
   const [propsMenu, setPropsMenu] = useState<{ mode: HeaderMenuMode; left: number; top: number; stack?: { mode: HeaderMenuMode; left: number; top: number }[] } | null>(null)
   const [fltSearch, setFltSearch] = useState('')
@@ -118,25 +118,57 @@ function TreeHeaderMenus({ prefs, onPrefs, tree, folderNames, folderAction }: { 
   const groupNames = [...folderNames, 'Pinned', 'Recent', 'Archived']
   return (
     <>
-      <div data-slot="sidebar-label-row" className="group/label sticky top-0 z-20 flex h-8 w-full shrink-0 items-center justify-between gap-px bg-background pl-1 pr-1 text-[12px] font-medium text-muted-foreground">
-        <span data-slot="sidebar-group-label" className="min-w-0 flex-1 truncate pl-1">{t('tree.sessions')}</span>
-        <button
-          aria-label={t('tree.properties')}
-          title={t('tree.properties')}
-          onClick={(e) => openHeaderMenu(e, 'main')}
-          className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md opacity-0 transition-all hover:text-foreground focus:opacity-100 group-hover/label:opacity-100"
-        >
-          <Settings2 size={13} />
-        </button>
-        <button
-          aria-label={t('common.more')}
-          title={t('common.more')}
-          onClick={(e) => openHeaderMenu(e, 'more')}
-          className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md opacity-0 transition-all hover:text-foreground focus:opacity-100 group-hover/label:opacity-100"
-        >
-          <ODots size={14} />
-        </button>
-      </div>
+      {headerActionsEl ? createPortal(
+        <>
+          <button
+            type="button"
+            aria-label={t('tree.properties')}
+            title={t('tree.properties')}
+            onClick={(e) => openHeaderMenu(e, 'main')}
+            className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-muted-foreground transition-colors hover:bg-tint-secondary hover:text-foreground"
+          >
+            <Settings2 size={15} />
+          </button>
+          <button
+            type="button"
+            aria-label={t('common.more')}
+            title={t('common.more')}
+            onClick={(e) => openHeaderMenu(e, 'more')}
+            className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-muted-foreground transition-colors hover:bg-tint-secondary hover:text-foreground"
+          >
+            <ODots size={16} />
+          </button>
+        </>,
+        headerActionsEl,
+      ) : (
+        <div data-slot="sidebar-label-row" className="group/label flex h-6 w-full shrink-0 items-center justify-end gap-0.5 pl-1 pr-1 text-[11.5px] font-medium text-muted-foreground">
+          <button
+            type="button"
+            aria-label={t('tree.properties')}
+            title={t('tree.properties')}
+            onClick={(e) => openHeaderMenu(e, 'main')}
+            className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-tint-secondary hover:text-foreground"
+          >
+            <Settings2 size={14} />
+          </button>
+          <button
+            type="button"
+            aria-label={t('common.more')}
+            title={t('common.more')}
+            onClick={(e) => openHeaderMenu(e, 'more')}
+            className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-tint-secondary hover:text-foreground"
+          >
+            <ODots size={14} />
+          </button>
+        </div>
+      )}
+      {filterCount(prefs) > 0 && (
+        <div className="mb-1 flex items-center px-1.5">
+          <span className="rounded bg-tint-secondary px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+            {t('tree.filter')} ({filterCount(prefs)})
+          </span>
+        </div>
+      )}
       {propsMenu && createPortal(
         <>
           <div className="fixed inset-0 z-40" onClick={(e) => { e.stopPropagation(); setPropsMenu(null) }} />

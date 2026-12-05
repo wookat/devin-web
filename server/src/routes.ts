@@ -13,7 +13,7 @@ import { meta, saveReg } from "./dwstore.js";
 import { AccountPool, fetchUserStatus, pkceFinish, pkceStart } from "./accounts.js";
 import { hostFor, acpForId, claimLockedHolder } from "./sessionload.js";
 import { attachmentBlocks, promptWithRetry } from "./sessionprompt.js";
-import { isSessionLocked } from "./sessioncfg.js";
+import { clearAgentCfg, isSessionLocked } from "./sessioncfg.js";
 import { isDraining, inflight } from "./sessionlive.js";
 import { isSessionPinned, markMemOnly, memOnly } from "./sessionplace.js";
 import type { UsageRecord } from "./types.js";
@@ -471,6 +471,11 @@ export async function handleApi(
         return json(res, 409, { error: "this token is already registered" });
       ctx.accounts.add(name, key);
       const info = await ctx.accounts.refresh(name);
+      const pick = ctx.accounts.pick();
+      if (pick === name) {
+        clearAgentCfg("devin");
+        ctx.manager.killPooled("devin", pick);
+      }
       return json(res, 200, { ok: true, name, info });
     }
 
@@ -478,6 +483,9 @@ export async function handleApi(
     if (m === "DELETE" && url.pathname.startsWith("/api/accounts/")) {
       const name = decodeURIComponent(url.pathname.slice("/api/accounts/".length));
       if (!ctx.accounts.remove(name)) return json(res, 404, { error: "no such account" });
+      const next = ctx.accounts.pick();
+      clearAgentCfg("devin");
+      ctx.manager.killPooled("devin", next);
       return json(res, 200, { ok: true, accounts: ctx.accounts.status() });
     }
 
@@ -510,6 +518,11 @@ export async function handleApi(
       if (ctx.accounts.list().some((a) => a.name === name)) name = `${name}-${id.slice(0, 4)}`;
       ctx.accounts.add(name, key);
       const info = await ctx.accounts.refresh(name);
+      const pick = ctx.accounts.pick();
+      if (pick === name) {
+        clearAgentCfg("devin");
+        ctx.manager.killPooled("devin", pick);
+      }
       return json(res, 200, { ok: true, name, info });
     }
 

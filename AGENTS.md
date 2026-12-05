@@ -523,7 +523,15 @@ route code never changes.
   `draftPicks` (replayed via /config after create); `dw-new-session-draft`
   sessionStorage hands text between pages. `composer-meta` response carries
   `primary_cwd` for the draft workspace picker + `ssh_hosts` for the run-target
-  picker. `/admin/new` must stay out of every session-scoped fetch (main.tsx
+  picker. composer-meta reads the REGISTRY-only listing
+  (`listRegistrySessions` — journaled meta/updatedAt/sessionCwd rows, MRU
+  sorted) instead of `listLocalSessions`: the live paginated session/list
+  walk + a cold `manager.get` spawn sat in its critical path and pinned the
+  draft model/mode pills at "…" for ~10s (measured). Agent rows likewise
+  come from `agentCheckSWR` (any cached probe answers instantly; staleness
+  only schedules a background re-probe). Boot pre-warms both: `agentsCheck`
+  + `manager.get(primaryCwd)` staggered 1.5s after broker adoption.
+  `/admin/new` must stay out of every session-scoped fetch (main.tsx
   boot prefetch excludes it — 'sessions' too: `/admin/sessions` is the
   management page, not a session id). Draft layout: composer narrowed to
   `max-w-[692px]` to line up with the cards below; run-target/workspace/model

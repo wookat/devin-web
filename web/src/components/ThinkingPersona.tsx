@@ -1,15 +1,13 @@
-// Working-status persona: the turbine mark spinning (dw-persona.css).
-// Same motif as DwMark — thinking = the blades in motion.
 import './dw-persona.css'
-import { BLADES } from './DwMark'
+import { DEVIN_MARK_PATH } from './DwMark'
 
 export default function ThinkingPersona() {
   return (
     <span className="dw-persona relative flex size-[17px] flex-shrink-0" aria-hidden="true">
-      <svg viewBox="0 0 16 16" className="size-full" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <svg viewBox="0 0 48 48" className="size-full" fill="none" xmlns="http://www.w3.org/2000/svg">
         <g className="dw-persona__core">
           <g className="dw-persona__orbit">
-            <path d={BLADES} fill="currentColor" />
+            <path d={DEVIN_MARK_PATH} fill="currentColor" />
           </g>
         </g>
       </svg>

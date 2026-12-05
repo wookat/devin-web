@@ -291,6 +291,34 @@ export function listLocalSessions(ctx: ApiContext): Promise<ListedSession[]> {
  *  read rebuilds immediately instead of waiting out the TTL. */
 export function listLocalSessionsInvalidate() { listCache = null; }
 
+/** Registry-only listing — the dw.json merge listLocalSessionsUncached
+ *  does, WITHOUT the live session/list RPC walk (and without ever spawning
+ *  an acp via manager.get). Latency-sensitive surfaces (composer-meta) read
+ *  this so opening the new-session page doesn't pay a multi-second paginated
+ *  walk — or worse, cold-spawn the agent just to render model pills. Rows
+ *  are MRU-sorted by the journaled updatedAt; `cwd` comes from the
+ *  sessionCwd map / meta.cwd journal, `locked` is unknown offline (false). */
+export function listRegistrySessions(ctx: ApiContext): ListedSession[] {
+  const out: ListedSession[] = [];
+  for (const [id, m] of Object.entries(loadReg(ctx).sessions)) {
+    // Same noise filter as the live merge — meta() mints rows for ANY
+    // probed id (page names, sub:* refs, deleted sessions).
+    if (!m.archived && !m.hidden && Object.keys(m).length > 0) {
+      out.push({
+        id,
+        title: m.title ?? "Untitled session",
+        updated: m.updatedAt ?? null,
+        cwd: remapLegacyCwd(ctx.sessionCwd.get(id) ?? m.cwd ?? ctx.primaryCwd),
+        locked: false,
+        created: null,
+        agent: m.agent ?? ctx.store.agentSession(id)?.agent,
+      });
+    }
+  }
+  out.sort((a, b) => (b.updated ?? "").localeCompare(a.updated ?? ""));
+  return out;
+}
+
 async function listLocalSessionsUncached(ctx: ApiContext): Promise<ListedSession[]> {
   const out: ListedSession[] = [];
   let dirty = false;

@@ -5,10 +5,9 @@ import { adminFetch } from '@/lib/api'
 import { copyText } from '../lib/clipboard'
 
 /**
- * Account pool strip — a persistent section pinned to the bottom of the
- * session sidebar. Shows every configured account with live quota/plan info
- * (GetUserStatus), the active pick, cooldowns, manual rotate, add-account
- * (browser PKCE flow or token paste), and remove.
+ * Account pool strip — compact official-style footer pinned to the bottom
+ * of the Sessions column (`D account v`), expanding upwards on click to show
+ * live quota bars, manual rotate, add-account (PKCE or token), and remove.
  */
 
 interface AccountInfo {
@@ -80,7 +79,6 @@ export default function LocalDock() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
-  // add-account form state
   const [mode, setMode] = useState<'browser' | 'token'>('browser')
   const [pkceId, setPkceId] = useState<string | null>(null)
   const [pkceUrl, setPkceUrl] = useState<string | null>(null)
@@ -202,46 +200,13 @@ export default function LocalDock() {
   const curCooling = !!(curRow && cooldownLeft(curRow.cooldownUntil ?? curRow.limitedUntil))
   const coolingCount = rows.filter((a) => cooldownLeft(a.cooldownUntil ?? a.limitedUntil)).length
   const recovery = accounts?.nextRecoveryAt ? cooldownLeft(accounts.nextRecoveryAt) : null
+  const label = curRow?.info?.email ?? cur ?? t('dock.noAccount')
+  const initial = (curRow?.info?.userName || label || 'D').trim().charAt(0).toUpperCase() || 'D'
 
   return (
-    <div className="shrink-0 border-t border-border bg-background text-[12px] leading-[18px]">
-      <div className="flex items-center gap-1.5 px-3 py-1.5">
-        <span
-          className={`inline-block size-2 shrink-0 rounded-full ${curCooling ? 'bg-amber-500' : cur ? 'bg-emerald-500' : 'bg-muted-foreground'}`}
-          title={curCooling ? t('dock.curCooling') : cur ? t('dock.healthy') : t('dock.none')}
-        />
-        <span className="min-w-0 flex-1 truncate" title={curRow?.info?.email ?? cur ?? undefined}>
-          {curRow?.info?.email ?? cur ?? t('dock.noAccount')}
-          {curRow?.info?.plan && <span className="ml-1 text-[10px] text-muted-foreground">{curRow.info.plan}</span>}
-          {coolingCount > 0 && <span className="ml-1 text-[10px] text-amber-600">{coolingCount} {t('dock.coolingN')}</span>}
-        </span>
-        <button
-          className="flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40"
-          disabled={busy}
-          onClick={() => void rotate()}
-          title={t('dock.rotateTip')}
-        >
-          <Repeat size={11} /> {t('dock.rotate')}
-        </button>
-        <button
-          className="flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
-          onClick={() => { setAdding((v) => !v); setExpanded(true) }}
-          title={t('dock.addTip')}
-        >
-          <Plus size={11} /> {t('dock.add')}
-        </button>
-        <button
-          className="flex size-5 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
-          aria-label={expanded ? t('dock.collapse') : t('dock.expand')}
-          title={expanded ? t('dock.collapse') : t('dock.expand')}
-          onClick={() => setExpanded((v) => !v)}
-        >
-          {expanded ? <ChevronDown size={12} /> : <ChevronUp size={12} />}
-        </button>
-      </div>
-
+    <div className="shrink-0 bg-background text-[12px] leading-[18px]">
       {expanded && (
-        <div className="border-t border-border/50 px-3 py-1.5">
+        <div className="mx-2 mb-1 rounded-[10px] border border-border bg-elevated p-2.5 shadow-shadow-L3">
           {!cur && rows.length > 0 && (
             <div className="mb-1.5 rounded bg-amber-500/10 px-2 py-1 text-[11px] text-amber-600">
               {t('dock.allCooling')}{recovery ? `${t('dock.earliest', { t: recovery })}` : ''}
@@ -253,7 +218,7 @@ export default function LocalDock() {
               const isCur = a.name === cur || a.current
               const info = a.info
               return (
-                <li key={a.name} className="rounded-md border border-border/60 px-2 py-1.5">
+                <li key={a.name} className="rounded-md border border-border/60 bg-background px-2 py-1.5">
                   <div className="flex items-center gap-1.5">
                     <span className={`inline-block size-1.5 shrink-0 rounded-full ${left ? 'bg-amber-500' : 'bg-emerald-500'}`} />
                     <span className="min-w-0 flex-1 truncate font-medium" title={info?.email ?? a.name}>
@@ -411,24 +376,74 @@ export default function LocalDock() {
               )}
             </div>
           ) : (
-            <div className="mt-1.5 flex justify-end gap-2">
+            <div className="mt-2 flex items-center justify-between gap-2">
               <button
-                className="flex cursor-pointer items-center gap-1 rounded px-1 text-[10px] text-muted-foreground hover:text-foreground"
-                onClick={() => void refreshQuota()}
-                title={t('dock.refreshAll')}
+                className="flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40"
+                disabled={busy}
+                onClick={() => void rotate()}
+                title={t('dock.rotateTip')}
               >
-                <RefreshCw size={10} /> {t('dock.refreshBtn')}
+                <Repeat size={11} /> {t('dock.rotate')}
               </button>
-              <button
-                className="flex cursor-pointer items-center gap-1 rounded px-1 text-[10px] text-muted-foreground hover:text-foreground"
-                onClick={() => setAdding(true)}
-              >
-                <Plus size={10} /> {t('dock.addAccount')}
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  className="flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                  onClick={() => void refreshQuota()}
+                  title={t('dock.refreshAll')}
+                >
+                  <RefreshCw size={10} /> {t('dock.refreshBtn')}
+                </button>
+                <button
+                  className="flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                  onClick={() => setAdding(true)}
+                >
+                  <Plus size={10} /> {t('dock.addAccount')}
+                </button>
+              </div>
             </div>
           )}
         </div>
       )}
+
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => setExpanded((v) => !v)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            setExpanded((v) => !v)
+          }
+        }}
+        className="group/dock mx-2 mb-1.5 flex h-[32px] cursor-pointer items-center gap-2 rounded-[6px] px-2 hover:bg-tint-secondary"
+      >
+        <span className="relative flex size-5 shrink-0 items-center justify-center rounded-[5px] bg-foreground/85 text-[10px] font-semibold text-background">
+          {initial}
+          <span
+            className={`absolute -bottom-0.5 -right-0.5 size-1.5 rounded-full ring-1 ring-background ${curCooling ? 'bg-amber-500' : cur ? 'bg-emerald-500' : 'bg-muted-foreground'}`}
+            title={curCooling ? t('dock.curCooling') : cur ? t('dock.healthy') : t('dock.none')}
+          />
+        </span>
+        <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-foreground/90" title={label}>
+          {label}
+          {coolingCount > 0 && <span className="ml-1 text-[10px] font-normal text-amber-600">{coolingCount} {t('dock.coolingN')}</span>}
+        </span>
+        {rows.length > 1 && (
+          <button
+            type="button"
+            className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover/dock:opacity-100 disabled:opacity-40"
+            disabled={busy}
+            onClick={(e) => { e.stopPropagation(); void rotate() }}
+            title={t('dock.rotateTip')}
+            aria-label={t('dock.rotate')}
+          >
+            <Repeat size={11} />
+          </button>
+        )}
+        <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
+          {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+        </span>
+      </div>
     </div>
   )
 }

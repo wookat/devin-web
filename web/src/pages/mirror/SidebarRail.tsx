@@ -2,20 +2,24 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import i18n from '@/i18n'
 import { Link } from 'react-router-dom'
-import { ChevronDown, Settings2, Globe, RotateCcw, RefreshCw, Rows3, Zap, Shield, GitPullRequest, BookOpen } from 'lucide-react'
-import { OBell, OCollapse, OCompose, OSearch } from '../../components/officialIcons'
+import { Settings2, Globe, RotateCcw, RefreshCw, Rows3, Zap, Shield, GitPullRequest, BookOpen, Home, MoreHorizontal, Settings, Plus } from 'lucide-react'
+import { OBell, OCollapse, OSearch } from '../../components/officialIcons'
 import { adminFetch, type AdminSession } from '@/lib/api'
 import { subscribeWs } from '@/lib/ws'
 import { StatusDot } from '@/components/ui'
 import LocalDock from '@/components/LocalDock'
+import DwMark from '@/components/DwMark'
 import { cn } from '@/lib/utils'
 import { type MirrorTreeSession } from './treeCache'
 import { type TreePrefs, SessionTree } from './SessionTree'
 
-/** Left session-nav rail: org menu + search/notifications/collapse header,
- *  nav rows, the SessionTree (or legacy registry list), and the LocalDock.
- *  Includes the mobile backdrop + collapsed-edge hover strip — the whole
- *  "left: session list" region of the mirror layout. */
+/** Two-tier official-style left shell (1:1 app.devin.ai):
+ *  - Persistent 52px Services icon rail (`nav[aria-label="Services"]`) stays
+ *    mounted on md+ even when the Sessions column collapses.
+ *  - Top-left 36x36 Devin mark crossfades to Official sidebar toggle icon and
+ *    collapses/expands only the 300px Sessions column (`aside[aria-label="Session navigation"]`).
+ *  - Sessions 44px header hosts Bell + portaled Properties & More buttons.
+ */
 function SidebarRail({ isVisitor, sidebar, peek, setSidebar, setPeek, isDraft, nav, onOpenPalette, waitForRestart, unreadSessions, tree, archTree, activeDevinId, onOpen, onPrefetch, onRefresh, prefs, onPrefs, folderOrder, folderTotals, onLoadMore, loadingMore, sessions, id }: {
   isVisitor: boolean
   sidebar: boolean
@@ -43,9 +47,10 @@ function SidebarRail({ isVisitor, sidebar, peek, setSidebar, setPeek, isDraft, n
   id: string
 }) {
   const { t } = useTranslation()
-  const [orgMenu, setOrgMenu] = useState(false)
+  const [moreMenu, setMoreMenu] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
-  // Notification inbox — local ring + read watermark, live WS pushes.
+  const [headerActionsEl, setHeaderActionsEl] = useState<HTMLDivElement | null>(null)
+
   interface NItem { id: string; ts: number; type: string; sessionId?: string; title: string; body?: string }
   const [notifs, setNotifs] = useState<NItem[]>([])
   const [readAt, setReadAt] = useState(0)
@@ -57,8 +62,6 @@ function SidebarRail({ isVisitor, sidebar, peek, setSidebar, setPeek, isDraft, n
       if (ev.type === 'notification' && ev.item) {
         const it = ev.item as NItem
         setNotifs((cur) => [it, ...cur].slice(0, 60))
-        // Desktop-style system toast when the tab is hidden (browser
-        // Notification permission is the gate — ask once on first event).
         if (document.hidden && 'Notification' in window) {
           if (Notification.permission === 'granted') {
             try { new Notification(`${it.title}`, { body: it.body ?? it.type, tag: it.id }) } catch { /* unsupported */ }
@@ -76,12 +79,10 @@ function SidebarRail({ isVisitor, sidebar, peek, setSidebar, setPeek, isDraft, n
     setReadAt(Date.now())
     void adminFetch('/api/admin/notifications/read', { method: 'POST', body: JSON.stringify({}) }).catch(() => {})
   }
-  // Session-list scroll memory + the dock overlay height. The scroll region
-  // runs to the page bottom; the dock floats over it (padding keeps the last
-  // rows reachable).
+
   const treeScrollRef = useRef<HTMLDivElement>(null)
   const dockRef = useRef<HTMLDivElement>(null)
-  const [dockH, setDockH] = useState(52)
+  const [dockH, setDockH] = useState(44)
   useEffect(() => {
     const d = dockRef.current
     if (!d) return
@@ -93,96 +94,163 @@ function SidebarRail({ isVisitor, sidebar, peek, setSidebar, setPeek, isDraft, n
     const el = treeScrollRef.current
     if (!el) return
     try { el.scrollTop = Number(localStorage.getItem('dw-tree-scroll') || 0) || 0 } catch { /* unavailable */ }
-    let t = 0
+    let tm = 0
     const onScroll = () => {
-      window.clearTimeout(t)
-      t = window.setTimeout(() => {
+      window.clearTimeout(tm)
+      tm = window.setTimeout(() => {
         try { localStorage.setItem('dw-tree-scroll', String(Math.round(el.scrollTop))) } catch { /* quota */ }
       }, 150)
     }
     el.addEventListener('scroll', onScroll)
-    return () => { window.clearTimeout(t); el.removeEventListener('scroll', onScroll) }
+    return () => { window.clearTimeout(tm); el.removeEventListener('scroll', onScroll) }
   }, [sidebar, peek])
+
+  if (isVisitor) return null
+
+  const railBtn = 'flex size-9 cursor-pointer items-center justify-center rounded-[10px] text-muted-foreground transition-colors hover:bg-tint-secondary hover:text-foreground'
+  const menuRow = 'flex w-full cursor-pointer select-none items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] leading-[18px] text-foreground outline-none hover:bg-tint-secondary'
+
+  const toggleSidebar = () => { setPeek(false); setSidebar((v) => !v) }
+  const toggleLabel = sidebar ? t('sp.collapseSb') : t('sp.expandSb', { defaultValue: 'Expand sidebar' })
+
+  const railBody = (
+    <>
+      <button
+        type="button"
+        onClick={toggleSidebar}
+        aria-label={toggleLabel}
+        title={toggleLabel}
+        className="group/brand relative mb-1 flex size-9 cursor-pointer items-center justify-center rounded-[10px] text-foreground transition-colors hover:bg-tint-secondary"
+      >
+        <DwMark size={18} className={cn('transition-opacity duration-150', sidebar ? 'group-hover/brand:opacity-0' : 'opacity-0')} />
+        <OCollapse size={18} className={cn('absolute transition-opacity duration-150', sidebar ? 'text-muted-foreground opacity-0 group-hover/brand:opacity-100' : 'text-foreground opacity-100')} />
+      </button>
+
+      <Link
+        to="/admin/new"
+        title={t('sp.home', { defaultValue: 'Home' })}
+        aria-label={t('sp.home', { defaultValue: 'Home' })}
+        className="flex size-9 items-center justify-center rounded-[10px] bg-tint-primary text-foreground"
+      >
+        <Home size={18} />
+      </Link>
+      <Link to="/admin/sessions" title={t('menu.manageSessions')} aria-label={t('menu.manageSessions')} className={railBtn}>
+        <Rows3 size={16} />
+      </Link>
+      <button type="button" onClick={onOpenPalette} title={t('sp.searchTitle')} aria-label={t('common.search')} className={railBtn}>
+        <OSearch size={16} />
+      </button>
+      <Link to="/admin/review" title={t('rv.back')} aria-label={t('rv.back')} className={railBtn}>
+        <GitPullRequest size={16} />
+      </Link>
+      <div className="relative">
+        <button
+          type="button"
+          onClick={() => setMoreMenu((v) => !v)}
+          title={t('sp.more', { defaultValue: 'More' })}
+          aria-label={t('sp.more', { defaultValue: 'More' })}
+          className={cn(railBtn, moreMenu && 'bg-tint-secondary text-foreground')}
+        >
+          <MoreHorizontal size={16} />
+        </button>
+        {moreMenu && (
+          <>
+            <div className="fixed inset-0 z-30" onClick={() => setMoreMenu(false)} />
+            <div role="menu" className="fixed left-[52px] top-[172px] z-40 w-[216px] overflow-hidden rounded-[10px] bg-card/95 p-1 shadow-lg ring-1 ring-border backdrop-blur-[8px]">
+              <Link role="menuitem" to="/admin/automations" onClick={() => setMoreMenu(false)} className={menuRow}>
+                <Zap size={14} className="text-muted-foreground" /> {t('sp.automations')}
+              </Link>
+              <Link role="menuitem" to="/admin/security" onClick={() => setMoreMenu(false)} className={menuRow}>
+                <Shield size={14} className="text-muted-foreground" /> {t('sp.security')}
+              </Link>
+              <Link role="menuitem" to="/admin/wiki" onClick={() => setMoreMenu(false)} className={menuRow}>
+                <BookOpen size={14} className="text-muted-foreground" /> {t('sp.wiki')}
+              </Link>
+              <div role="separator" className="mx-2 h-[9px] bg-border bg-clip-content py-1" />
+              <Link role="menuitem" to="/settings" onClick={() => setMoreMenu(false)} className={menuRow}>
+                <Settings2 size={14} className="text-muted-foreground" /> {t('menu.preferences')}
+              </Link>
+              <div role="separator" className="mx-2 h-[9px] bg-border bg-clip-content py-1" />
+              <button role="menuitem" onClick={async () => { setMoreMenu(false); if (!confirm(t('menu.restartServiceConfirm'))) return; void adminFetch('/api/admin/audit', { method: 'POST', body: JSON.stringify({ action: 'restart-request' }) }).catch(() => null); await adminFetch('/api/admin/restart', { method: 'POST', body: JSON.stringify({}) }).catch(() => null); waitForRestart() }} className={menuRow}>
+                <RotateCcw size={14} className="text-muted-foreground" /> {t('menu.restartService')}
+              </button>
+              <button role="menuitem" onClick={async () => { setMoreMenu(false); if (!confirm(t('menu.redeployConfirm'))) return; void adminFetch('/api/admin/audit', { method: 'POST', body: JSON.stringify({ action: 'redeploy-request' }) }).catch(() => null); await adminFetch('/api/admin/redeploy', { method: 'POST', body: JSON.stringify({}) }).catch(() => null); waitForRestart() }} className={menuRow}>
+                <RefreshCw size={14} className="text-muted-foreground" /> {t('menu.redeploy')}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+
+      <div className="flex-1" />
+
+      <button
+        type="button"
+        onClick={() => void i18n.changeLanguage(i18n.language.startsWith('zh') ? 'en' : 'zh')}
+        title={i18n.language.startsWith('zh') ? 'Switch to English' : '切换为中文'}
+        aria-label={t('menu.language')}
+        className={railBtn}
+      >
+        <Globe size={16} />
+      </button>
+      <Link to="/settings" title={t('sp.settings', { defaultValue: 'Settings' })} aria-label={t('sp.settings', { defaultValue: 'Settings' })} className={railBtn}>
+        <Settings size={16} />
+      </Link>
+    </>
+  )
+
   return (
     <>
-      {!isVisitor && sidebar && window.innerWidth < 768 && (
+      {sidebar && (
         <button type="button" aria-label={t('sp.closeSb')} className="fixed inset-0 z-40 cursor-default before:absolute before:inset-0 before:bg-black/50 before:content-[''] md:hidden motion-safe:transition-opacity" onClick={() => setSidebar(false)} />
       )}
-      {!isVisitor && !sidebar && window.innerWidth >= 768 && (
-        <div className="absolute inset-y-0 left-0 z-30 w-2" onMouseEnter={() => setPeek(true)} />
+
+      {/* Tier 1: persistent 52px desktop Services rail (never hides on md+) */}
+      <nav aria-label="Services" className="relative hidden w-[52px] shrink-0 flex-col items-center gap-0.5 bg-layout-ground px-2 py-1 md:flex">
+        {railBody}
+      </nav>
+
+      {/* Hover edge right beside the 52px rail to peek collapsed Sessions */}
+      {!sidebar && (
+        <div className="hidden md:block absolute inset-y-0 left-[52px] z-30 w-2" onMouseEnter={() => setPeek(true)} />
       )}
-      {!isVisitor && (sidebar || peek || window.innerWidth < 768) && (
-        <aside
-          data-slot="sidebar"
-          data-state={sidebar ? 'expanded' : 'collapsed'}
-          onMouseLeave={() => { if (!sidebar) setPeek(false) }}
-          className={cn(
-            'group/sidebar relative flex w-[300px] shrink-0 flex-col bg-background max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-50 max-md:duration-150 max-md:ease-out motion-safe:max-md:transition-transform',
-            !sidebar && 'max-md:-translate-x-full',
-            sidebar
-              ? 'border-r border-border'
-              : window.innerWidth >= 768
-                ? 'absolute bottom-0 left-0 top-11 z-40 overflow-hidden rounded-r-xl border border-border shadow-lg'
-                : '',
-          )}
-        >
-          {/* Official rail top (measured live): org-button h-30 + Search /
-              Notifications / Collapse 28px icons; then nav rows 274×30
-              (New session, More) before the sections list. */}
-          <div data-slot="sidebar-header" className="flex items-center gap-0.5 px-2 pt-2">
-            <div className="relative">
+
+      {/* Tier 2: Sessions column (300px on md+; slide-over with rail on mobile) */}
+      <aside
+        aria-label="Session navigation"
+        data-slot="sidebar"
+        data-state={sidebar ? 'expanded' : 'collapsed'}
+        onMouseLeave={() => { if (!sidebar) setPeek(false) }}
+        className={cn(
+          'group/sidebar relative flex shrink-0 flex-row max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-50 max-md:w-[320px] max-md:bg-layout-ground max-md:duration-150 max-md:ease-out motion-safe:max-md:transition-transform md:w-[300px]',
+          !sidebar && 'max-md:-translate-x-full',
+          !sidebar && !peek && 'md:hidden',
+          !sidebar && peek && 'md:absolute md:bottom-1.5 md:left-[52px] md:top-1.5 md:z-40 md:overflow-hidden md:rounded-[8px] md:border md:border-border md:bg-background md:shadow-shadow-L3',
+        )}
+      >
+        <nav aria-label="Services mobile" className="relative flex w-[52px] shrink-0 flex-col items-center gap-0.5 bg-layout-ground px-2 py-1 md:hidden">
+          {railBody}
+        </nav>
+
+        <div className={cn(
+          'relative flex min-w-0 flex-1 flex-col overflow-hidden bg-background',
+          sidebar && 'md:rounded-l-[8px] md:border-y md:border-l md:border-black/[0.06] dark:md:border-white/[0.08] md:border-r md:border-r-border-secondary',
+        )}>
+          <div data-slot="sidebar-header" className="flex h-[44px] shrink-0 items-center justify-between px-3">
+            <span className="truncate text-[14px] font-medium text-foreground">{t('sp.sessions')}</span>
+            <div className="flex items-center gap-0.5">
               <button
-                onClick={() => setOrgMenu((v) => !v)}
-                className="flex h-[30px] max-w-[200px] cursor-pointer items-center gap-1.5 rounded-[6px] pl-1.5 pr-2 text-[13px] font-medium text-foreground hover:bg-tint-secondary"
+                type="button"
+                onClick={() => setNotifOpen((v) => !v)}
+                className="relative flex size-7 cursor-pointer items-center justify-center rounded-[6px] text-muted-foreground hover:bg-tint-secondary hover:text-foreground"
+                aria-label={t('sp.notif')}
+                title={t('sp.notif')}
               >
-                <span className="flex size-4 shrink-0 items-center justify-center rounded-[4px] bg-foreground text-[9px] font-semibold text-background">{t('menu.appInitial')}</span>
-                <span className="truncate">{t('menu.appName')}</span>
-                <ChevronDown size={12} className="shrink-0 text-muted-foreground" />
+                <OBell size={15} />
+                {unreadCount > 0 && <span className="absolute right-1 top-1 size-1.5 rounded-full bg-red-500" />}
               </button>
-              {orgMenu && (
-                <>
-                  <div className="fixed inset-0 z-20" onClick={() => setOrgMenu(false)} />
-                  <div role="menu" className="absolute left-0 top-9 z-30 w-[220px] overflow-hidden rounded-[10px] bg-card/95 p-1 shadow-lg ring-1 ring-border backdrop-blur-[8px]">
-                    <button role="menuitem" onClick={() => { setOrgMenu(false); nav('/settings') }}
-                      className="flex w-full cursor-pointer select-none items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] leading-[18px] text-foreground outline-none hover:bg-tint-secondary">
-                      <Settings2 size={14} className="text-muted-foreground" /> {t('menu.preferences')}
-                    </button>
-                    <button role="menuitem" onClick={() => void i18n.changeLanguage(i18n.language.startsWith('zh') ? 'en' : 'zh')}
-                      className="flex w-full cursor-pointer select-none items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] leading-[18px] text-foreground outline-none hover:bg-tint-secondary">
-                      <Globe size={14} className="text-muted-foreground" /> {i18n.language.startsWith('zh') ? 'English' : '中文'}
-                    </button>
-                    <div role="separator" className="mx-2 h-[9px] bg-border bg-clip-content py-1" />
-                    <button role="menuitem" onClick={async () => { setOrgMenu(false); if (!confirm(t('menu.restartServiceConfirm'))) return; void adminFetch('/api/admin/audit', { method: 'POST', body: JSON.stringify({ action: 'restart-request' }) }).catch(() => null); await adminFetch('/api/admin/restart', { method: 'POST', body: JSON.stringify({}) }).catch(() => null); waitForRestart() }}
-                      className="flex w-full cursor-pointer select-none items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] leading-[18px] text-foreground outline-none hover:bg-tint-secondary">
-                      <RotateCcw size={14} className="text-muted-foreground" /> {t('menu.restartService')}
-                    </button>
-                    <button role="menuitem" onClick={async () => { setOrgMenu(false); if (!confirm(t('menu.redeployConfirm'))) return; void adminFetch('/api/admin/audit', { method: 'POST', body: JSON.stringify({ action: 'redeploy-request' }) }).catch(() => null); await adminFetch('/api/admin/redeploy', { method: 'POST', body: JSON.stringify({}) }).catch(() => null); waitForRestart() }}
-                      className="flex w-full cursor-pointer select-none items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] leading-[18px] text-foreground outline-none hover:bg-tint-secondary">
-                      <RefreshCw size={14} className="text-muted-foreground" /> {t('menu.redeploy')}
-                    </button>
-                  </div>
-                </>
-              )}
+              <div ref={setHeaderActionsEl} className="flex items-center gap-0.5" />
             </div>
-            <button
-              onClick={onOpenPalette}
-              className="ml-auto flex size-7 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-tint-secondary hover:text-foreground"
-              aria-label={t('common.search')}
-              title={t('sp.searchTitle')}
-            >
-              <OSearch size={16} />
-            </button>
-            {/* official header has a Notifications bell between Search and
-                Collapse — locally it lists unread sessions */}
-            <button
-              onClick={() => setNotifOpen((v) => !v)}
-              className="relative flex size-7 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-tint-secondary hover:text-foreground"
-              aria-label={t('sp.notif')}
-              title={t('sp.notif')}
-            >
-              <OBell size={16} />
-              {unreadCount > 0 && <span className="absolute right-1 top-1 size-1.5 rounded-full bg-red-500" />}
-            </button>
             {notifOpen && (
               <>
                 <div className="fixed inset-0 z-20" onClick={() => setNotifOpen(false)} />
@@ -222,64 +290,23 @@ function SidebarRail({ isVisitor, sidebar, peek, setSidebar, setPeek, isDraft, n
                 </div>
               </>
             )}
-            <button
-              onClick={() => { setPeek(false); setSidebar(false) }}
-              className="flex size-7 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-tint-secondary hover:text-foreground"
-              aria-label={t('sp.collapseSb')}
-              title={t('sp.collapseSb')}
-            >
-              <OCollapse size={16} />
-            </button>
           </div>
-          {/* Official nav rows: New session + More (274×30) above the sections */}
-          <nav className="flex flex-col px-2 pt-1">
-            <Link
-              to="/admin/new"
-              aria-current={isDraft ? 'page' : undefined}
-              className={cn('mb-px flex h-[30px] items-center gap-2 rounded-[6px] px-2 text-[13px] leading-[18px] text-foreground hover:bg-tint-secondary', isDraft && 'bg-tint-secondary font-medium')}
-            >
-              <OCompose size={14} className="shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate">{t('menu.newSession')}</span>
-            </Link>
-            <Link
-              to="/admin/sessions"
-              className="mb-px flex h-[30px] items-center gap-2 rounded-[6px] px-2 text-[13px] leading-[18px] text-foreground hover:bg-tint-secondary"
-            >
-              <Rows3 size={14} className="shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate">{t('menu.manageSessions')}</span>
-            </Link>
-            <Link
-              to="/admin/automations"
-              className="mb-px flex h-[30px] items-center gap-2 rounded-[6px] px-2 text-[13px] leading-[18px] text-foreground hover:bg-tint-secondary"
-            >
-              <Zap size={14} className="shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate">{t('sp.automations')}</span>
-            </Link>
-            <Link
-              to="/admin/security"
-              className="mb-px flex h-[30px] items-center gap-2 rounded-[6px] px-2 text-[13px] leading-[18px] text-foreground hover:bg-tint-secondary"
-            >
-              <Shield size={14} className="shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate">{t('sp.security')}</span>
-            </Link>
-            <Link
-              to="/admin/review"
-              className="mb-px flex h-[30px] items-center gap-2 rounded-[6px] px-2 text-[13px] leading-[18px] text-foreground hover:bg-tint-secondary"
-            >
-              <GitPullRequest size={14} className="shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate">{t('rv.back')}</span>
-            </Link>
-            <Link
-              to="/admin/wiki"
-              className="mb-px flex h-[30px] items-center gap-2 rounded-[6px] px-2 text-[13px] leading-[18px] text-foreground hover:bg-tint-secondary"
-            >
-              <BookOpen size={14} className="shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate">{t('sp.wiki')}</span>
-            </Link>
-          </nav>
+
+          <Link
+            to="/admin/new"
+            aria-current={isDraft ? 'page' : undefined}
+            className={cn(
+              'mx-2 mb-1 flex h-8 shrink-0 items-center gap-2 rounded-[7px] px-2 text-[13px] font-medium text-foreground/85 hover:bg-tint-secondary',
+              isDraft && 'bg-tint-secondary text-foreground',
+            )}
+          >
+            <Plus size={15} className="shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1 truncate">{t('menu.newSession')}</span>
+          </Link>
+
           <div ref={treeScrollRef} className="min-h-0 flex-1 overflow-y-auto py-1" style={{ paddingBottom: dockH }}>
             {tree.length > 0 ? (
-              <SessionTree tree={tree} archivedTree={archTree} activeDevinId={activeDevinId} onOpen={onOpen} onPrefetch={onPrefetch} onRefresh={onRefresh} prefs={prefs} onPrefs={onPrefs} folderOrder={folderOrder} folderTotals={folderTotals} onLoadMore={onLoadMore} loadingMore={loadingMore} />
+              <SessionTree tree={tree} archivedTree={archTree} activeDevinId={activeDevinId} onOpen={onOpen} onPrefetch={onPrefetch} onRefresh={onRefresh} prefs={prefs} onPrefs={onPrefs} folderOrder={folderOrder} folderTotals={folderTotals} onLoadMore={onLoadMore} loadingMore={loadingMore} headerActionsEl={headerActionsEl} />
             ) : sessions.map((s) => (
               <Link
                 key={s.id}
@@ -295,16 +322,14 @@ function SidebarRail({ isVisitor, sidebar, peek, setSidebar, setPeek, isDraft, n
               </Link>
             ))}
           </div>
-          {/* Dock overlays the bottom of the scroll region — the scrollbar
-              track runs to the page bottom edge. */}
-          <div ref={dockRef} className="absolute inset-x-0 bottom-0 z-10 border-t border-border/60 bg-background">
+
+          <div ref={dockRef} className="absolute inset-x-0 bottom-0 z-10 bg-background">
             <LocalDock />
           </div>
-        </aside>
-      )}
+        </div>
+      </aside>
     </>
   )
 }
-
 
 export { SidebarRail };
