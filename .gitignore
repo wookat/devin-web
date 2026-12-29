@@ -32,3 +32,7 @@ _deob/
 test/parity/.auth/
 docs/parity/
 /ppt-staging/
+
+# Local tunnel binaries (install via winget/brew instead of committing)
+bin/cloudflared*
+
